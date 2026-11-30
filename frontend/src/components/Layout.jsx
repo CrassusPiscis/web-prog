@@ -34,6 +34,14 @@ export default function Layout({ children }) {
             Новая общага
           </Link>
           <nav>
+            {user?.role === "ADMIN" && (
+              <Link
+                href="/realtime"
+                className={pathname === "/realtime" ? "active" : ""}
+              >
+                Журнал и CSV
+              </Link>
+            )}
             <Link
               href="/students"
               className={pathname.startsWith("/students") ? "active" : ""}

@@ -60,7 +60,9 @@ export async function proxy(request) {
     if (!me.ok) throw new Error("Backend unavailable");
     const user = await responseBody(me);
     const adminPage =
-      path === "/students/new" || /^\/students\/[^/]+\/edit\/?$/.test(path);
+      path === "/realtime" ||
+      path === "/students/new" ||
+      /^\/students\/[^/]+\/edit\/?$/.test(path);
     const headers = new Headers(request.headers);
     // The refreshed cookies must be visible during this same SSR request.
     if (tokens) {
@@ -99,6 +101,7 @@ export const config = {
   matcher: [
     "/students/:path*",
     "/profile",
+    "/realtime",
     "/api/requests/:path*",
     "/api/users/:path*",
   ],

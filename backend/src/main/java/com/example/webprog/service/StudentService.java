@@ -4,6 +4,7 @@ import com.example.webprog.dto.StudentCreateRequest;
 import com.example.webprog.dto.StudentResponse;
 import com.example.webprog.repository.StudentRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import com.example.webprog.exception.StudentNotFoundException;
@@ -18,10 +19,12 @@ public class StudentService {
 
     private final StudentRepository repository;
     private final jakarta.validation.Validator validator;
+    private final StudentEvents events;
 
-    public StudentService(StudentRepository repository, jakarta.validation.Validator validator) {
+    public StudentService(StudentRepository repository, jakarta.validation.Validator validator, StudentEvents events) {
         this.validator = validator;
         this.repository = repository;
+        this.events = events;
     }
 
     public PageResponse<StudentResponse> getAllStudents(
@@ -92,16 +95,20 @@ public class StudentService {
         );
     }
 
+    @Transactional
     public StudentResponse createStudent(
             StudentCreateRequest request
     ) {
+        events.lock();
         if (repository.existsByIsuId(request.isuId())) {
             throw new DuplicateIsuIdException(
                     request.isuId()
             );
         }
 
-        return repository.create(request);
+        var student = repository.create(request);
+        events.record("created", student);
+        return student;
     }
     public StudentResponse getStudentById(Long id) {
         StudentResponse student = repository.findById(id);
@@ -113,10 +120,12 @@ public class StudentService {
         return student;
     }
 
+    @Transactional
     public StudentResponse replaceStudent(
             Long id,
             StudentCreateRequest request
     ) {
+        events.lock();
         StudentResponse existing =
                 repository.findById(id);
 
@@ -135,13 +144,17 @@ public class StudentService {
             );
         }
 
-        return repository.update(id, request);
+        var student = repository.update(id, request);
+        events.record("updated", student);
+        return student;
     }
 
+    @Transactional
     public StudentResponse patchStudent(
             Long id,
             StudentPatchRequest request
     ) {
+        events.lock();
         if (request.isEmpty()) {
             throw new BadRequestException(
                     "Не указаны данные для обновления"
@@ -208,14 +221,20 @@ public class StudentService {
         if (!violations.isEmpty()) {
             throw new jakarta.validation.ConstraintViolationException(violations);
         }
-        return repository.update(id, updated);
+        var student = repository.update(id, updated);
+        events.record("updated", student);
+        return student;
     }
 
+    @Transactional
     public void deleteStudent(Long id) {
+        events.lock();
+        var student = getStudentById(id);
         boolean deleted = repository.deleteById(id);
 
         if (!deleted) {
             throw new StudentNotFoundException(id);
         }
+        events.record("deleted", student);
     }
 }

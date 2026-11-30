@@ -26,6 +26,15 @@ export async function requireAdmin() {
 }
 
 export async function studentsResponse(path, token) {
+  // A cheap live revision lookup also catches imports and direct Java API writes.
+  // The actual student data remains cached per user and committed revision.
+  const version = await backendFetch("/api/realtime/revision", {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!version.ok) return version;
+  const { revision } = await version.json();
+  path += `${path.includes("?") ? "&" : "?"}revision=${revision}`;
   // Authorization header is part of the fetch cache key. A live /me check must
   // precede this function; cached data never authorizes a user by itself.
   return backendFetch(path, {
