@@ -17,6 +17,10 @@ import java.util.Map;
 public class GlobalExceptionHandler {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ApiErrorResponse> handleStatus(org.springframework.web.server.ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode()).body(ApiErrorResponse.of(e.getStatusCode().value(), e.getReason()==null?"Ошибка запроса":e.getReason()));
+    }
     @ExceptionHandler(StudentNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleStudentNotFound(
             StudentNotFoundException exception
@@ -182,11 +186,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ApiErrorResponse> handleMedia(org.springframework.web.HttpMediaTypeNotSupportedException exception) {
         return ResponseEntity.status(415).body(ApiErrorResponse.of(415, "Unsupported media type"));
-    }
-
-    @ExceptionHandler(com.example.webprog.service.StudentTransferService.Conflict.class)
-    public ResponseEntity<ApiErrorResponse> handleImportConflict(com.example.webprog.service.StudentTransferService.Conflict exception) {
-        return ResponseEntity.status(409).body(ApiErrorResponse.of(409, exception.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)
