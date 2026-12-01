@@ -1,0 +1,41 @@
+import { mkdir, open, readFile, truncate } from "node:fs/promises";
+import { join } from "node:path";
+
+export class AuditLog {
+  constructor(directory) { this.directory = directory; this.events = []; this.tail = Promise.resolve(); }
+  get cursor() { return this.events.at(-1)?.id ?? 0; }
+  async init() {
+    await mkdir(this.directory, { recursive: true });
+    this.path = join(this.directory, "audit.jsonl");
+    let data;
+    try { data = await readFile(this.path); } catch (e) { if (e.code !== "ENOENT") throw e; data = Buffer.alloc(0); }
+    // A crash can leave a partial final record. Replay it from Java's outbox.
+    const end = data.lastIndexOf(10) + 1;
+    if (end < data.length) await truncate(this.path, end);
+    for (const line of data.subarray(0, end).toString("utf8").split("\n").filter(Boolean)) {
+      const event = JSON.parse(line);
+      if (!Number.isSafeInteger(event.id) || event.id <= this.cursor) throw new Error("Повреждён порядок журнала аудита");
+      this.events.push(event);
+    }
+    this.file = await open(this.path, "a");
+  }
+  append(event) {
+    const work = this.tail.then(async () => {
+      if (event.id <= this.cursor) return false;
+      if (event.id !== this.cursor + 1) throw new Error("Пропуск события outbox");
+      await this.file.writeFile(JSON.stringify(event) + "\n");
+      await this.file.sync(); // Acknowledge only after a durable append.
+      this.events.push(event);
+      return true;
+    });
+    this.tail = work.catch(() => {});
+    return work;
+  }
+  page(before = Number.MAX_SAFE_INTEGER) {
+    const end = this.events.findIndex(e => e.id >= before);
+    const subset = end < 0 ? this.events : this.events.slice(0, end);
+    const events = subset.slice(-10).reverse();
+    return { events, nextBefore: subset.length > 10 ? events.at(-1).id : null, cursor: this.cursor };
+  }
+  async close() { await this.tail; await this.file.close(); }
+}
