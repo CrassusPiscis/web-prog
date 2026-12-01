@@ -1,35 +1,32 @@
 package com.example.webprog.service;
 
+import com.example.webprog.dto.StudentChangedEvent;
 import com.example.webprog.dto.StudentResponse;
-import org.jooq.DSLContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Component;
-import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
+import java.util.UUID;
 
-/** Transactional outbox. The revision row serializes writes and commit order. */
-@Component
+/** Application service: describes a student change, without SQL or HTTP. */
+@Service
 public class StudentEvents {
-    private final DSLContext db;
-    public StudentEvents(DSLContext db) { this.db = db; }
+    private final StudentRevisionService revisions;
+    private final ApplicationEventPublisher publisher;
 
-    public long lock() {
-        return db.fetchOne("select revision from student_revision where id = 1 for update").get(0, Long.class);
+    public StudentEvents(StudentRevisionService revisions, ApplicationEventPublisher publisher) {
+        this.revisions = revisions;
+        this.publisher = publisher;
     }
-    public long revision() {
-        return db.fetchOne("select revision from student_revision where id = 1").get(0, Long.class);
-    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public void record(String action, StudentResponse student) {
-        long id = db.fetchOne("update student_revision set revision = revision + 1 where id = 1 returning revision").get(0, Long.class);
+        long revision = revisions.advance();
         var auth = SecurityContextHolder.getContext().getAuthentication();
         String actor = auth == null ? "system" : auth.getName();
-        db.execute("insert into student_outbox(id, action, student_id, student_name, actor) values (?, ?, ?, ?, ?)",
-                id, action, student.id(), student.fullName(), actor);
+        publisher.publishEvent(new StudentChangedEvent(UUID.randomUUID().toString(), revision, action,
+                student.id(), student.fullName(), actor, Instant.now().toString()));
     }
-    public List<Event> after(long after) {
-        return db.fetch("select id, action, student_id, student_name, actor, created_at from student_outbox where id > ? order by id limit 100", after)
-                .map(r -> new Event(r.get("id", Long.class), r.get("action", String.class),
-                        r.get("student_id", Long.class), r.get("student_name", String.class),
-                        r.get("actor", String.class), r.get("created_at", String.class)));
-    }
-    public record Event(long id, String action, long studentId, String studentName, String actor, String createdAt) {}
 }

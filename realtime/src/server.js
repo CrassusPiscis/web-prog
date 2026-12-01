@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { RTCPeerConnection } from "werift";
 import { AuditLog } from "./audit.js";
-import { admin, cookieToken, javaRequest, ServiceError } from "./backend.js";
+import { admin, cookieToken, ServiceError } from "./backend.js";
 import { createCommands } from "./commands.js";
+import { authorizeService, StudentEventService } from "./studentEvents.js";
 
 const origin = process.env.APP_ORIGIN || "http://localhost:8080";
 const secret = process.env.REALTIME_SERVICE_TOKEN;
@@ -13,7 +14,16 @@ const audit = new AuditLog(process.env.DATA_DIR || "./data");
 await audit.init();
 const command = createCommands(audit);
 const sessions = new Map();
-let stopping = false, pollHealthy = false;
+let stopping = false;
+const studentEvents = new StudentEventService(audit, async event => {
+  await Promise.all([...sessions.values()].map(async session => {
+    if (session.channel?.readyState !== "open") return;
+    try {
+      await admin(session.token);
+      await send(session, { type: "students.changed", event, count: 1 });
+    } catch { close(session); }
+  }));
+});
 
 function close(session) {
   if (session.closed) return;
@@ -67,7 +77,11 @@ async function readJson(request) {
 const server = createServer(async (req, res) => {
   const respond = (status, body) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
-    if (req.method === "GET" && req.url === "/health") return respond(pollHealthy ? 200 : 503, { ok: pollHealthy });
+    if (req.method === "GET" && req.url === "/health") return respond(audit.failed || stopping ? 503 : 200, { ok: !audit.failed && !stopping });
+    if (req.method === "POST" && req.url === "/internal/student-events") {
+      authorizeService(req.headers["x-service-token"], secret);
+      return respond(200, await studentEvents.receive(await readJson(req)));
+    }
     if (req.method !== "POST" || !["/realtime/offer", "/realtime/session", "/realtime/close"].includes(req.url)) throw new ServiceError(404, "Маршрут не найден");
     if (req.headers.origin !== origin || req.headers["sec-fetch-site"] === "cross-site") throw new ServiceError(403, "Недопустимый Origin");
     const token = cookieToken(req.headers.cookie);
@@ -99,28 +113,6 @@ server.requestTimeout = 15000;
 server.headersTimeout = 10000;
 server.listen(Number(process.env.PORT || 3001), "0.0.0.0");
 
-// Only Java's committed outbox creates audit entries; browsers cannot forge events.
-const polling = (async () => {
-  while (!stopping) {
-    try {
-      const batch = await javaRequest(`/internal/student-events?after=${audit.cursor}`, null, { headers: { "X-Service-Token": secret } });
-      const fresh = [];
-      for (const event of batch) if (await audit.append(event)) fresh.push(event);
-      pollHealthy = true;
-      if (fresh.length) await Promise.all([...sessions.values()].map(async session => {
-        if (session.channel?.readyState !== "open") return;
-        try {
-          await admin(session.token);
-          for (const event of fresh) await send(session, { type: "students.changed", event, count: 1 });
-        } catch { close(session); }
-      }));
-    } catch (error) {
-      if (pollHealthy) console.error("Outbox unavailable:", error.status || error.name);
-      pollHealthy = false;
-    }
-    await delay(1000);
-  }
-})();
 const janitor = setInterval(() => {
   for (const session of sessions.values()) if (Date.now() - session.lastSeen > 60000) close(session);
 }, 10000);
@@ -128,9 +120,9 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearInterval(janitor);
-  server.close();
+  const serverClosed = new Promise(resolve => server.close(resolve));
   for (const session of sessions.values()) close(session);
-  await polling;
+  await serverClosed;
   await audit.close();
 }
 process.on("SIGTERM", shutdown);

@@ -16,21 +16,21 @@ import java.util.*;
 public class StudentTransferService {
     private final StudentRepository repository;
     private final StudentService students;
-    private final StudentEvents events;
+    private final StudentRevisionService revisions;
     private final DSLContext db;
-    public StudentTransferService(StudentRepository repository, StudentService students, StudentEvents events, DSLContext db) {
-        this.repository = repository; this.students = students; this.events = events; this.db = db;
+    public StudentTransferService(StudentRepository repository, StudentService students, StudentRevisionService revisions, DSLContext db) {
+        this.repository = repository; this.students = students; this.revisions = revisions; this.db = db;
     }
     @Transactional
     public Snapshot snapshot() {
-        long revision = events.lock();
+        long revision = revisions.lock();
         var rows = repository.snapshot();
         if (rows.size() > 2000) throw new BadRequestException("CSV поддерживает не более 2000 студентов");
         return new Snapshot(revision, rows);
     }
     @Transactional
     public Result apply(Batch batch) {
-        long current = events.lock();
+        long current = revisions.lock();
         String actor = SecurityContextHolder.getContext().getAuthentication().getName();
         var receipt = db.fetchOne("select actor, created_count, updated_count, skipped_count, revision from student_import_receipts where request_id = ?", batch.requestId());
         if (receipt != null) {
@@ -51,7 +51,7 @@ public class StudentTransferService {
             else if (batch.mode().equals("update")) { students.replaceStudent(old.id(), row); updated++; }
             else throw new Conflict("ИСУ уже существует: " + row.isuId());
         }
-        long revision = events.revision();
+        long revision = revisions.current();
         db.execute("insert into student_import_receipts(request_id, actor, created_count, updated_count, skipped_count, revision) values (?, ?, ?, ?, ?, ?)",
                 batch.requestId(), actor, created, updated, skipped, revision);
         return new Result(created, updated, skipped, revision);

@@ -64,8 +64,6 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        // Controller verifies a separate service token, never a browser JWT.
-                        .requestMatchers(HttpMethod.GET, "/internal/student-events").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/realtime/revision").hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/api/realtime/**").hasRole("ADMIN")
 

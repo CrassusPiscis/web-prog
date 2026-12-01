@@ -20,11 +20,13 @@ public class StudentService {
     private final StudentRepository repository;
     private final jakarta.validation.Validator validator;
     private final StudentEvents events;
+    private final StudentRevisionService revisions;
 
-    public StudentService(StudentRepository repository, jakarta.validation.Validator validator, StudentEvents events) {
+    public StudentService(StudentRepository repository, jakarta.validation.Validator validator, StudentEvents events, StudentRevisionService revisions) {
         this.validator = validator;
         this.repository = repository;
         this.events = events;
+        this.revisions = revisions;
     }
 
     public PageResponse<StudentResponse> getAllStudents(
@@ -99,7 +101,7 @@ public class StudentService {
     public StudentResponse createStudent(
             StudentCreateRequest request
     ) {
-        events.lock();
+        revisions.lock();
         if (repository.existsByIsuId(request.isuId())) {
             throw new DuplicateIsuIdException(
                     request.isuId()
@@ -125,7 +127,7 @@ public class StudentService {
             Long id,
             StudentCreateRequest request
     ) {
-        events.lock();
+        revisions.lock();
         StudentResponse existing =
                 repository.findById(id);
 
@@ -154,7 +156,7 @@ public class StudentService {
             Long id,
             StudentPatchRequest request
     ) {
-        events.lock();
+        revisions.lock();
         if (request.isEmpty()) {
             throw new BadRequestException(
                     "Не указаны данные для обновления"
@@ -228,7 +230,7 @@ public class StudentService {
 
     @Transactional
     public void deleteStudent(Long id) {
-        events.lock();
+        revisions.lock();
         var student = getStudentById(id);
         boolean deleted = repository.deleteById(id);
 

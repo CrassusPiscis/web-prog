@@ -15,6 +15,17 @@ const java = process.env.LAB6_JAVA_URL || "http://localhost:8000";
 const browser = await chromium.launch({ channel: "chrome", headless: true,
   args: ["--no-proxy-server", "--host-resolver-rules=MAP localhost 127.0.0.1"] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1050 } });
+await context.addInitScript(() => {
+  window.__studentEvents = [];
+  const create = RTCPeerConnection.prototype.createDataChannel;
+  RTCPeerConnection.prototype.createDataChannel = function(...args) {
+    const channel = create.apply(this,args);
+    channel.addEventListener("message", ({data}) => {
+      try { const msg=JSON.parse(data); if(msg.type === "students.changed") window.__studentEvents.push(msg.event); } catch {}
+    });
+    return channel;
+  };
+});
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", e => errors.push(e.message));
@@ -80,13 +91,17 @@ try {
 
   const token = (await context.cookies()).find(c => c.name === "dormitory_access").value;
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const patched = await fetch(java + `/api/requests/${created.id}`, {method:"PATCH", headers, body:JSON.stringify({fullName:marker + " Java PATCH"})});
+  assert.equal(patched.status, 200);
+  await waitText(`Изменён: ${marker} Java PATCH`);
+  console.log("PASS: direct Java PATCH pushes a WebRTC notification without browser CRUD or polling");
   const snapshot = await (await fetch(java + "/api/realtime/snapshot", { headers })).json();
   const batch = { requestId: randomUUID(), revision: snapshot.revision, mode: "reject", rows: [{ ...row, isuId: row.isuId + 2 }, importRow] };
   const conflict = await fetch(java + "/api/realtime/batch", { method: "POST", headers, body: JSON.stringify(batch) });
   assert.equal(conflict.status, 409);
   assert.equal((await call(`/api/requests?isuId=${row.isuId + 2}`)).total, 0, "partial import must roll back");
   const rev = await (await fetch(java + "/api/realtime/revision", { headers })).json();
-  assert.equal(rev.revision, snapshot.revision, "rollback also removes outbox events");
+  assert.equal(rev.revision, snapshot.revision, "rollback also restores the list revision");
   batch.rows = [{ ...row, isuId: row.isuId + 2, fullName: marker + " идемпотентность" }];
   const applied = await (await fetch(java + "/api/realtime/batch", { method: "POST", headers, body: JSON.stringify(batch) })).json();
   const retry = await (await fetch(java + "/api/realtime/batch", { method: "POST", headers, body: JSON.stringify(batch) })).json();
@@ -119,7 +134,7 @@ try {
     assert.ok(persisted.some(e => e.studentId === created.id && e.action === "created"));
     assert.ok(persisted.some(e => e.studentId === offline.id && e.action === "created"));
     assert.equal(new Set(persisted.map(e => e.id)).size, persisted.length);
-    console.log("PASS: Node restart preserves journal; offline Java writes replay once; browser reconnects");
+    console.log("PASS: Node restart preserves journal; in-memory Java retry delivers offline changes once; browser reconnects");
   }
   await mkdir(new URL("../output/lab6/", import.meta.url), { recursive: true });
   await page.screenshot({ path: fileURLToPath(new URL("../output/lab6/desktop.png", import.meta.url)), fullPage: true });
@@ -127,6 +142,15 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no mobile overflow");
   await page.screenshot({ path: fileURLToPath(new URL("../output/lab6/mobile.png", import.meta.url)), fullPage: true });
   assert.deepEqual(errors, []);
+  const received = await page.evaluate(() => window.__studentEvents);
+  for (const action of ["created", "updated"]) assert.ok(received.some(e=>e.studentId===created.id && e.action===action));
+  const commits = received.filter(e=>e.studentName===marker+" идемпотентность" && e.action==="created");
+  assert.equal(commits.length,1,"idempotent import sends one event");
+  const auditLines = process.env.LAB6_COMPOSE_PROJECT ? execFileSync("docker", ["exec",`${process.env.LAB6_COMPOSE_PROJECT}-realtime-1`,"cat","/data/audit.jsonl"],{encoding:"utf8"}).trim().split("\n").map(JSON.parse) : [];
+  if(auditLines.length) assert.equal(auditLines.filter(e=>e.studentName===marker && e.action==="created").length,1,"rolled-back import did not publish its provisional event");
+  await call(`/api/requests/${created.id}`,"DELETE"); ids.delete(created.id);
+  await page.waitForFunction(id=>window.__studentEvents.some(e=>e.studentId===id && e.action==="deleted"),created.id);
+  console.log("PASS: create/update/delete each push notifications; rollback pushes none");
   console.log("PASS: desktop/mobile layout and no browser runtime errors");
 } catch (error) {
   console.error("UI status:", await page.locator(".realtime-banner").innerText().catch(() => "unavailable"));

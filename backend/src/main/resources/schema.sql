@@ -4,14 +4,6 @@ CREATE TABLE IF NOT EXISTS student_revision (
 );
 INSERT INTO student_revision(id, revision) VALUES (1, 0) ON CONFLICT (id) DO NOTHING;
 
-CREATE TABLE IF NOT EXISTS student_outbox (
-    id BIGINT PRIMARY KEY,
-    action VARCHAR(16) NOT NULL,
-    student_id BIGINT NOT NULL,
-    student_name VARCHAR(255) NOT NULL,
-    actor VARCHAR(100) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
 CREATE TABLE IF NOT EXISTS student_import_receipts (
     request_id VARCHAR(36) PRIMARY KEY,
     actor VARCHAR(100) NOT NULL,

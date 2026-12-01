@@ -36,6 +36,7 @@ services:
       - "${BACKEND_PORT:-8000}:8000"
     environment:
       SERVER_PORT: 8000
+      REALTIME_URL: http://realtime:3001
       REALTIME_SERVICE_TOKEN: ${REALTIME_SERVICE_TOKEN:?Run scripts/init-env.ps1}
       DB_URL: jdbc:postgresql://postgres:5432/dormitory
       DB_USERNAME: ${DB_USERNAME:-postgres}

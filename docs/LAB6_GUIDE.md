@@ -33,14 +33,14 @@ flowchart LR
   Nginx -->|SDP /realtime/offer| Node[Node.js :3001]
   Browser <-->|RTCDataChannel, DTLS/SCTP/UDP| Node
   Node -->|JWT: профиль, снимок, пакет изменений| Java
-  Node -->|служебный токен: чтение outbox| Java
+  Java -->|HTTP POST после commit, служебный токен| Node
   Java --> DB[(PostgreSQL)]
   Node --> Log[(volume realtime_data / audit.jsonl)]
 ```
 
 Java сохраняет бизнес-правила, валидацию, JWT, роли и доступ к PostgreSQL. Отдельный Node.js-сервис на `node:http` реализует журнал, CSV, команды и уведомления; Express/Nest не используются. `werift` — реализация WebRTC на JavaScript/TypeScript: встроенного `RTCPeerConnection` в Node нет. Браузер использует стандартный `RTCPeerConnection`.
 
-Nginx направляет страницы и прежний BFF в Next.js, а HTTP-сигналинг `/realtime/*` в Node.js. Точный `/realtime` — страница Next.js. BFF передаёт CRUD в Java и управляет HttpOnly cookie. Это сохраняет SSR и безопасность пятой лабы. Передача журнала, CSV и уведомлений происходит **через WebRTC**, не через WebSocket, SSE или HTTP polling браузера. Node опрашивает служебную очередь Java раз в секунду: это межсервисная доставка, не клиентский транспорт.
+Nginx направляет страницы и прежний BFF в Next.js, а HTTP-сигналинг `/realtime/*` в Node.js. Точный `/realtime` — страница Next.js. BFF передаёт CRUD в Java и управляет HttpOnly cookie. Это сохраняет SSR и безопасность пятой лабы. Передача журнала, CSV и уведомлений происходит **через WebRTC**, не через WebSocket, SSE или HTTP polling браузера. Java сама отправляет каждое подтверждённое событие в закрытый HTTP endpoint Node.js. Опроса Java и таблицы событий в PostgreSQL больше нет.
 
 ### Установка соединения
 
@@ -54,11 +54,21 @@ Nginx направляет страницы и прежний BFF в Next.js, а
 
 Для локальной сети задайте в `.env` `RTC_PUBLIC_IP=<IPv4 компьютера с Docker>`, настройте HTTPS и соответствующий `APP_ORIGIN`, разрешите UDP 40000–40049 и порт HTTPS в брандмауэре и пересоздайте сервисы. `crypto.randomUUID` требует secure context: localhost допускается браузером, удалённый адрес требует HTTPS. Для HTTPS установите `COOKIE_SECURE=true`. В сложных сетях с NAT/закрытым UDP необходим TURN; этот учебный стенд TURN не разворачивает и предназначен для localhost/доступной локальной сети.
 
-### Журнал и доставка
+### Журнал, доставка и слои
 
-`StudentService` выполняет создание, PUT/PATCH и удаление в транзакции. Он блокирует строку `student_revision`, изменяет студента, увеличивает ревизию и добавляет событие в `student_outbox`. Откат изменения откатывает и событие. В outbox есть монотонный id, действие, id/ФИО студента, имя автора из Spring Security и время БД. Клиент не может задавать автора или посылать произвольные audit-события.
+`StudentService` выполняет создание, PUT/PATCH и удаление в транзакции. Для согласованных CSV и кеша остаётся единственная строка `student_revision`: это версия списка, а не таблица событий. `StudentRevisionRepository` содержит SQL, `StudentRevisionService` управляет доступом к ревизии в текущей транзакции.
 
-Node читает `/internal/student-events?after=N` с отдельным служебным токеном. Сначала последовательно дописывает JSONL и вызывает `fsync`, затем передвигает курсор и уведомляет ADMIN. Курсор восстанавливается из журнала; повторные id отбрасываются, пропуски id отвергаются. Незавершённая последняя строка после аварии отрезается и повторно доставляется из Java. Outbox не удаляется, поэтому недоступность Node не блокирует CRUD и не теряет события. Журнал имеет отдельный Docker volume. Браузер после reconnect перечитывает журнал.
+`StudentEvents` — application service: увеличивает ревизию через сервис, получает автора из Spring Security, создаёт неизменяемый `StudentChangedEvent` (UUID, ревизия, действие, студент, автор, время) и публикует Spring event. В нём нет SQL и HTTP.
+
+`StudentEventListener` имеет `@TransactionalEventListener(AFTER_COMMIT)`. Только успешный commit передаёт событие в `StudentEventDelivery`. Rollback, включая откат всего CSV-пакета, не вызывает отправку. Каждое изменение в успешном пакете формирует отдельное событие.
+
+`StudentEventDelivery` отправляет события в отдельном потоке, не задерживая CRUD сетевыми тайм-аутами. `StudentEventClient` выполняет POST `http://realtime:3001/internal/student-events` с `X-Service-Token`. При недоступности Node повтор выполняется через 2 секунды, UUID не меняется. Очередь повторов находится только в памяти Java, ограничена 10000 событиями. После перезапуска Java неподтверждённые события теряются; переполнение очереди записывается как ошибка. Долговременной очереди в Java нет.
+
+Node проверяет служебный секрет и поля события (`realtime/src/studentEvents.js`), сохраняет его через `AuditLog`, выполняет `fsync`, а затем отправляет отдельное `students.changed` каждому подключённому ADMIN. Номер записи журнала назначает Node; это не номер ревизии Java. Ревизии могут приходить с пропусками или в другом порядке. Повторы UUID не создают новую строку и не вызывают повторное уведомление. Индекс UUID восстанавливается после перезапуска из самого журнала.
+
+Постоянный журнал находится в `/data/audit.jsonl` и volume `realtime_data`. Уже записанные события сохраняются после перезапуска Node и Java. Старые JSONL-записи читаются без изменения. Незавершённая последняя строка после аварии отбрасывается; повтор отправителя возможен, пока событие осталось в памяти Java. Браузер после reconnect перечитывает журнал. Между commit БД и получением события Node есть окно возможной потери при аварии Java — без durable outbox обещать полную доставку нельзя.
+
+При обновлении старого стенда остановите backend, запустите PostgreSQL и новую версию realtime, затем выполните `node scripts/migrate-student-events.mjs` и запустите весь Compose. Скрипт архивирует строки `student_outbox` в `tmp/`, переносит недостающие записи в Node, проверяет журнал и удаляет таблицу SQL-миграцией `backend/migrations/006_remove_student_outbox.sql`. Не запускайте SQL отдельно до проверки переноса. В новой схеме Java таблица `student_outbox` не создаётся.
 
 Авторизация, соединения, временные загрузки и предпросмотры не сохраняются между перезапусками Node. После потери связи CSV нужно загрузить заново. Если соединение прервалось во время применения, сначала проверьте журнал и список: запрос мог завершиться в Java. Автоматического повторения мутаций нет. Java сохраняет результат каждого пакета с `requestId` и возвращает тот же результат при повторной отправке этого id.
 
@@ -89,7 +99,13 @@ fullName,group,isuId,dormitory,room,moveInDate,foreigner,notes
 - `realtime/src/server.js`: HTTP-сигналинг, WebRTC, авторизация команд, heartbeat и доставка событий.
 - `realtime/src/audit.js`: постоянный журнал и восстановление.
 - `realtime/src/csv.js`, `commands.js`: CSV, порции, предпросмотр и команды.
-- `StudentEvents.java`, `StudentTransferService.java`, `RealtimeController.java`: транзакционная очередь, согласованный снимок и атомарный пакет в Java.
+- `dto/StudentChangedEvent.java`: контракт события.
+- `service/StudentEvents.java`: формирование и публикация события.
+- `repository/StudentRevisionRepository.java`, `service/StudentRevisionService.java`: версия списка для CSV и кеша.
+- `integration/StudentEventListener.java`: граница AFTER_COMMIT.
+- `integration/StudentEventDelivery.java`, `StudentEventClient.java`: повторы в памяти и HTTP-доставка.
+- `realtime/src/studentEvents.js`: приём события, журнал и WebRTC-рассылка.
+- `StudentTransferService.java`, `RealtimeController.java`: согласованный снимок и атомарный пакет в Java.
 - `frontend/src/realtime/`: жизненный цикл браузерного соединения и уведомления.
 - `frontend/src/views/RealtimePage.jsx`: журнал, импорт и экспорт.
 - `gateway/nginx.conf`, `docker-compose.yml`: маршрутизация и запуск.
@@ -138,11 +154,11 @@ docker compose -p webprog-lab6-check down
 10. **Протокол.** Тип сообщения выбирает команду, `id` сопоставляет ответ запросу, id события позволяет исключать повторы. Ошибки содержат код и сообщение. Эти принципы одинаково подходят WS и DataChannel.
 11. **Безопасность.** JWT проверяет Java, роль читается из БД; cookie HttpOnly, Origin проверяется при сигналинге, команды требуют ADMIN. Межсервисный токен отделён от пользовательского. Шифрование WebRTC не заменяет авторизацию.
 12. **Аудит.** Содержит бизнес-действие, объект, автора и время; технический лог содержит ошибки/диагностику. Источник события — подтверждённая транзакция Java. Неудачный запрос не создаёт успешное audit-событие.
-13. **Доставка.** Outbox переживает остановку Node. Node подтверждает обработку локальным устойчивым курсором после fsync. Повторная доставка безопасна за счёт id. Это at-least-once доставка с идемпотентным сохранением, а не обещание глобального exactly-once.
+13. **Доставка.** Java отправляет событие после commit, Node подтверждает сохранение после fsync и отправки уведомлений. Неуспешный HTTP-запрос повторяется с тем же UUID, Node устраняет дубли. Повторы в памяти переживают остановку Node, пока работает Java. Перезапуск Java теряет неподтверждённые события; без durable очереди нет гарантии at-least-once при любых сбоях.
 14. **CSV.** Простое `split(',')` не учитывает кавычки и многострочные поля. Нужен автомат состояний, проверка заголовка/кодировки и типов. Экспорт дополнительно защищает от интерпретации формул таблицами.
 15. **Фоновые операции.** У полного job-сервиса бывают queued/running/completed/failed/cancelled, прогресс и отдельный результат. Здесь реализованы ограниченные сеансовые операции: загрузка порциями, предпросмотр, атомарный commit. После перезапуска временную загрузку нужно повторить; отдельного постоянного планировщика задач нет.
 16. **Nginx.** Reverse proxy скрывает внутренние адреса и направляет запросы по URI. В WS потребовались бы Upgrade/Connection; для нашего HTTP-сигналинга они не нужны. В Compose сервисы обращаются друг к другу по именам, а не по localhost. UDP WebRTC публикуется отдельно.
 
-Учебные ограничения: один Node-процесс, журнал и outbox без ротации, журнал индексируется в памяти. Для большого объёма нужны ротация/индекс журнала, очистка подтверждённого outbox, durable jobs и TURN. Модель logout/отзыва JWT остаётся прежней: Java не хранит серверный список отозванных JWT.
+Учебные ограничения: один Node-процесс, журнал без ротации, его индекс хранится в памяти. В Java только ограниченная RAM-очередь повторов, поэтому возможна потеря неподтверждённых событий при её перезапуске. Для большого объёма нужны ротация/индекс журнала, внешний брокер сообщений, durable jobs и TURN. Модель logout/отзыва JWT остаётся прежней: Java не хранит серверный список отозванных JWT.
 
-Источники: [WebRTC API](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API), [werift](https://github.com/shinyoshiaki/werift-webrtc), [Node.js fs](https://nodejs.org/api/fs.html).
+Источники: [Spring transaction-bound events](https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html), [WebRTC API](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API), [werift](https://github.com/shinyoshiaki/werift-webrtc), [Node.js fs](https://nodejs.org/api/fs.html).
