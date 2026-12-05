@@ -22,7 +22,9 @@ export function allowedApi(path, method) {
 export function safeReturnPath(value) {
   // Restrict redirects to known application routes; reject encoded separators too.
   return typeof value === "string" &&
-    /^\/(students(?:[/?]|$)|profile(?:[?]|$)|realtime(?:[?]|$))/.test(value) &&
+    /^\/(students(?:[/?]|$)|profile(?:[?]|$)|realtime(?:[?]|$)|game(?:[?]|$)|2048(?:[?]|$))/.test(
+      value,
+    ) &&
     !/[\\\r\n]/.test(value) &&
     !/%(?:2f|5c)/i.test(value)
     ? value

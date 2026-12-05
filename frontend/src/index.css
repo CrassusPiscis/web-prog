@@ -244,6 +244,7 @@ fieldset:disabled {
 }
 .nav nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 25px;
 }
 .nav nav a {

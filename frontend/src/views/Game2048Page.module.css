@@ -1,0 +1,47 @@
+.game {
+  max-width: 420px;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  width: min(360px, 100%);
+  aspect-ratio: 1;
+  border: 1px solid black;
+  gap: 1px;
+  padding: 1px;
+  background: black;
+  touch-action: none;
+  user-select: none;
+}
+.board:focus-visible {
+  outline: 2px solid blue;
+  outline-offset: 2px;
+}
+.cell {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  background: #eee;
+  overflow: hidden;
+}
+.face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.number {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  background: white;
+  border: 1px solid black;
+  padding: 0 3px;
+  font:
+    bold 18px "Times New Roman",
+    serif;
+}
+.controls {
+  max-width: 360px;
+}

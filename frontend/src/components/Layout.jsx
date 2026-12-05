@@ -1,5 +1,6 @@
 "use client";
 import Link from "./NavigationLink";
+import bare from "./BareGames.module.css";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ErrorMessage } from "./Feedback";
@@ -18,6 +19,47 @@ export default function Layout({ children }) {
       setError(reason);
       setLeaving(false);
     }
+  }
+  if (pathname === "/game" || pathname === "/2048") {
+    return (
+      <div className={bare.shell}>
+        <nav aria-label="Меню сайта">
+          <Link href="/students">Студенты</Link>
+          {" | "}
+          <Link href="/profile">Профиль</Link>
+          {" | "}
+          <Link
+            href="/game"
+            aria-current={pathname === "/game" ? "page" : undefined}
+          >
+            Три в ряд
+          </Link>
+          {" | "}
+          <Link
+            href="/2048"
+            aria-current={pathname === "/2048" ? "page" : undefined}
+          >
+            2048
+          </Link>
+          {user?.role === "ADMIN" && (
+            <>
+              {" "}
+              | <Link href="/realtime">Журнал и CSV</Link>
+            </>
+          )}
+        </nav>
+        <p>
+          {user?.username}{" "}
+          <button disabled={leaving} onClick={leave}>
+            Выйти
+          </button>
+        </p>
+        <main>
+          <ErrorMessage error={error} />
+          {children}
+        </main>
+      </div>
+    );
   }
   return (
     <>
@@ -67,6 +109,12 @@ export default function Layout({ children }) {
                 height="56"
               />
               Профиль
+            </Link>
+            <Link href="/game" className={pathname === "/game" ? "active" : ""}>
+              Три в ряд
+            </Link>
+            <Link href="/2048" className={pathname === "/2048" ? "active" : ""}>
+              2048
             </Link>
           </nav>
           <div className="account">
