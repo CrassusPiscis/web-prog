@@ -1,16 +1,23 @@
 .game {
-  max-width: 420px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: white;
 }
 .board {
+  overflow: hidden;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(4, minmax(0, 1fr));
-  width: min(360px, 100%);
+  width: 100%;
   aspect-ratio: 1;
-  border: 1px solid black;
-  gap: 1px;
-  padding: 1px;
-  background: black;
+  border: 1px solid var(--line);
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #dfe9dd;
   touch-action: none;
   user-select: none;
 }
@@ -22,8 +29,18 @@
   min-width: 0;
   min-height: 0;
   position: relative;
-  background: #eee;
+  background: #f0f4eb;
+  border-radius: 7px;
+  overflow: visible;
+}
+.piece {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   overflow: hidden;
+  border-radius: inherit;
+  background: white;
+  pointer-events: none;
 }
 .face {
   display: block;
@@ -36,12 +53,44 @@
   bottom: 0;
   left: 0;
   background: white;
-  border: 1px solid black;
+  border: 1px solid #c5d5bf;
   padding: 0 3px;
+  font:
+    bold 22px "Segoe UI",
+    Arial,
+    sans-serif;
+}
+.controls {
+  max-width: 360px;
+}
+
+[data-appearance="bare"] .game {
+  max-width: 420px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+[data-appearance="bare"] .board {
+  width: min(360px, 100%);
+  border: 1px solid black;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 0;
+  background: black;
+}
+[data-appearance="bare"] .cell {
+  border-radius: 0;
+  background: #eee;
+}
+[data-appearance="bare"] .number {
+  border-color: black;
   font:
     bold 18px "Times New Roman",
     serif;
 }
-.controls {
-  max-width: 360px;
+@media (max-width: 600px) {
+  .game {
+    padding: 12px;
+  }
 }

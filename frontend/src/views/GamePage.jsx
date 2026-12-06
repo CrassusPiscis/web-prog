@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useGameMotion } from "../game/useGameMotion";
 import { useAuth } from "../auth/useAuth";
 import {
   SIZE,
@@ -9,6 +11,8 @@ import {
   createBoard,
   findMove,
   playTurn,
+  swap,
+  fallMovements,
 } from "../game/engine";
 import styles from "./GamePage.module.css";
 
@@ -44,19 +48,27 @@ export default function GamePage() {
   const { user } = useAuth();
   const [board, setBoard] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [marked, setMarked] = useState([]);
   const [hint, setHint] = useState([]);
   const [score, setScore] = useState(0);
   const [moves, setMoves] = useState(MOVES);
   const [best, setBest] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(intro);
+  const { run: animate, cancel: cancelMotion } = useGameMotion();
   const lock = useRef(false);
   const generation = useRef(0);
   const tiles = useRef([]);
   const bestKey = `dorm-match3-best:${user?.id ?? user?.username}`;
 
   useEffect(() => {
+    lock.current = false;
+    setBusy(false);
+    setSelected(null);
+    setHint([]);
+    setScore(0);
+    setMoves(MOVES);
+    setBest(0);
+    setMessage(intro);
     setBoard(createBoard());
     try {
       const saved = Number(localStorage.getItem(bestKey));
@@ -66,16 +78,17 @@ export default function GamePage() {
     }
     return () => {
       generation.current++;
+      cancelMotion();
     };
-  }, [bestKey]);
+  }, [bestKey, cancelMotion]);
 
   function restart() {
     generation.current++;
+    cancelMotion();
     lock.current = false;
     setBusy(false);
     setBoard(createBoard());
     setSelected(null);
-    setMarked([]);
     setHint([]);
     setScore(0);
     setMoves(MOVES);
@@ -96,32 +109,115 @@ export default function GamePage() {
       setSelected(null);
       return;
     }
-    const turn = playTurn(board, selected, index);
-    setSelected(null);
-    if (!turn) {
-      setMessage("Нет совпадения. Ход не потрачен.");
-      return;
-    }
+    const first = selected;
+    const turn = playTurn(board, first, index);
+    const current = generation.current;
     lock.current = true;
     setBusy(true);
-    setMoves((value) => value - 1);
-    const current = generation.current;
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    for (const frame of turn.frames) {
-      if (current !== generation.current) return;
-      setBoard(frame.board);
-      setMarked(frame.removed);
-      setScore((value) => value + frame.points);
-      setMessage(
-        `${frame.combo > 1 ? `Каскад ×${frame.combo}: ` : "Совпадение: "}+${frame.points} очков`,
+    setSelected(null);
+    const exchange = () => {
+      const a = tiles.current[first].getBoundingClientRect();
+      const b = tiles.current[index].getBoundingClientRect();
+      return animate(
+        [
+          {
+            element: tiles.current[first],
+            frames: [
+              { transform: "translate(0,0)", zIndex: 2 },
+              {
+                transform: `translate(${b.left - a.left}px,${b.top - a.top}px)`,
+                zIndex: 2,
+              },
+            ],
+          },
+          {
+            element: tiles.current[index],
+            frames: [
+              { transform: "translate(0,0)", zIndex: 2 },
+              {
+                transform: `translate(${a.left - b.left}px,${a.top - b.top}px)`,
+                zIndex: 2,
+              },
+            ],
+          },
+        ],
+        200,
       );
-      await new Promise((resolve) => setTimeout(resolve, reduced ? 30 : 340));
+    };
+    if (!(await exchange()) || current !== generation.current) return;
+    flushSync(() => setBoard(swap(board, first, index)));
+    if (!turn) {
+      if (!(await exchange()) || current !== generation.current) return;
+      flushSync(() => setBoard(board));
+      setMessage("Нет совпадения. Ход не потрачен.");
+      lock.current = false;
+      setBusy(false);
+      return;
     }
-    if (current !== generation.current) return;
-    setBoard(turn.board);
-    setMarked([]);
+    setMoves((value) => value - 1);
+    for (const frame of turn.frames) {
+      if (
+        !(await animate(
+          frame.removed.map((i) => ({
+            element: tiles.current[i],
+            frames: [
+              { transform: "scale(1)", opacity: 1 },
+              { transform: "scale(.2)", opacity: 0 },
+            ],
+          })),
+          170,
+        )) ||
+        current !== generation.current
+      )
+        return;
+      flushSync(() => {
+        setBoard(frame.after);
+        setScore((value) => value + frame.points);
+        setMessage(
+          `${frame.combo > 1 ? `Каскад ×${frame.combo}: ` : "Совпадение: "}+${frame.points} очков`,
+        );
+      });
+      const step =
+        tiles.current[SIZE].getBoundingClientRect().top -
+        tiles.current[0].getBoundingClientRect().top;
+      const falling = fallMovements(frame.removed).filter(
+        (item) => item.from !== item.to,
+      );
+      if (
+        !(await animate(
+          falling.map((item) => ({
+            element: tiles.current[item.to],
+            frames: [
+              {
+                transform: `translateY(${(Math.floor(item.from / SIZE) - Math.floor(item.to / SIZE)) * step}px)`,
+                opacity: item.fresh ? 0 : 1,
+              },
+              { transform: "translateY(0)", opacity: 1 },
+            ],
+          })),
+          300,
+        )) ||
+        current !== generation.current
+      )
+        return;
+    }
+    if (turn.reshuffled) {
+      flushSync(() => setBoard(turn.board));
+      if (
+        !(await animate(
+          tiles.current.map((element) => ({
+            element,
+            frames: [
+              { opacity: 0, transform: "scale(.8)" },
+              { opacity: 1, transform: "scale(1)" },
+            ],
+          })),
+          200,
+        )) ||
+        current !== generation.current
+      )
+        return;
+    }
     const total = score + turn.score;
     if (total > best) {
       setBest(total);
@@ -159,7 +255,7 @@ export default function GamePage() {
   }
 
   return (
-    <section className={styles.game} aria-labelledby="game-title">
+    <section data-game className={styles.game} aria-labelledby="game-title">
       <div>
         <h1 id="game-title">Три в ряд</h1>
         <button onClick={restart} disabled={!board}>
@@ -199,7 +295,7 @@ export default function GamePage() {
                       tiles.current[index] = element;
                     }}
                     type="button"
-                    className={`${styles.tile} ${selected === index ? styles.selected : ""} ${marked.includes(index) ? styles.matched : ""} ${hint.includes(index) ? styles.hint : ""}`}
+                    className={`${styles.tile} ${selected === index ? styles.selected : ""} ${hint.includes(index) ? styles.hint : ""}`}
                     data-tile={type}
                     data-index={index}
                     aria-label={`${students[type].name}, строка ${Math.floor(index / SIZE) + 1}, столбец ${(index % SIZE) + 1}`}

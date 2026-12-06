@@ -102,6 +102,32 @@ export function collapse(board, removed, rng = Math.random) {
   return next;
 }
 
+// Position trace for gravity, independent of the random replacement values.
+// Negative source indices represent new tiles above the board.
+export function fallMovements(removed) {
+  const cleared = new Set(removed);
+  const movements = [];
+  for (let col = 0; col < SIZE; col++) {
+    let targetRow = SIZE - 1;
+    for (let row = SIZE - 1; row >= 0; row--) {
+      const from = row * SIZE + col;
+      if (!cleared.has(from)) {
+        movements.push({ from, to: targetRow * SIZE + col, fresh: false });
+        targetRow--;
+      }
+    }
+    const vacancies = targetRow + 1;
+    for (let row = 0; row < vacancies; row++) {
+      movements.push({
+        from: (row - vacancies) * SIZE + col,
+        to: row * SIZE + col,
+        fresh: true,
+      });
+    }
+  }
+  return movements;
+}
+
 export function playTurn(board, a, b, rng = Math.random) {
   if (!adjacent(a, b) || board[a] === board[b]) return null;
   let next = swap(board, a, b);
@@ -112,9 +138,10 @@ export function playTurn(board, a, b, rng = Math.random) {
   while (removed.length && frames.length < 50) {
     const combo = frames.length + 1;
     const points = removed.length * 10 * combo;
-    frames.push({ board: next, removed, combo, points });
+    const after = collapse(next, removed, rng);
+    frames.push({ board: next, removed, combo, points, after });
     score += points;
-    next = collapse(next, removed, rng);
+    next = after;
     removed = matches(next);
   }
   const reshuffled = removed.length > 0 || !findMove(next);

@@ -1,0 +1,289 @@
+.appearance-root {
+  min-height: 100vh;
+  position: relative;
+  isolation: isolate;
+}
+.appearance-toolbar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px max(16px, calc((100% - 1240px) / 2));
+  background: #fff;
+  color: #20352d;
+  border-bottom: 1px solid #dfe6dc;
+  font:
+    14px "Segoe UI",
+    Arial,
+    sans-serif;
+}
+.appearance-toolbar label {
+  display: inline;
+  margin: 0;
+  font-weight: 600;
+}
+.appearance-toolbar select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+.appearance-toolbar button {
+  padding: 6px 10px;
+  font-size: 14px;
+}
+.appearance-toolbar a {
+  font-size: 14px;
+}
+.appearance-scope {
+  font-size: 12px;
+  color: #53665b;
+}
+.appearance-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Browser defaults for regular pages. Game geometry is preserved separately. */
+[data-appearance="bare"] {
+  background: white;
+  color: black;
+  font:
+    16px "Times New Roman",
+    serif;
+}
+[data-appearance="bare"] .appearance-toolbar {
+  padding: 8px;
+  border: 0;
+  font: inherit;
+}
+[data-appearance="bare"] .appearance-toolbar :is(label, select, button, a) {
+  all: revert;
+}
+[data-appearance="bare"] .appearance-scope {
+  display: none;
+}
+[data-appearance="bare"] .appearance-content {
+  padding: 8px;
+}
+[data-appearance="bare"]
+  .appearance-content
+  :where(:not([data-game], [data-game] *, svg, svg *)) {
+  all: revert;
+  box-sizing: border-box;
+}
+[data-appearance="bare"]
+  .appearance-content
+  :where(
+    .brand,
+    .brand-photo,
+    .nav-photo,
+    .univer-gallery,
+    .auth-story,
+    .footer,
+    .badge,
+    .rtc-dot,
+    .eyebrow
+  ) {
+  display: none;
+}
+[data-appearance="bare"] .appearance-content :where(nav a) {
+  display: inline-block;
+  margin-right: 10px;
+}
+[data-appearance="bare"] .appearance-content :where(.account) {
+  margin: 12px 0;
+}
+[data-appearance="bare"] .appearance-content :where(label) {
+  display: block;
+  margin: 8px 0;
+}
+[data-appearance="bare"]
+  .appearance-content
+  :where(label input, label select, label textarea) {
+  display: block;
+  max-width: 100%;
+}
+[data-appearance="bare"] .appearance-content :where(.table-wrap) {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+[data-appearance="bare"] .appearance-content :where(td, th) {
+  padding: 3px 6px;
+}
+[data-appearance="bare"] .appearance-content :where(.field-error:empty) {
+  display: none;
+}
+[data-appearance="bare"] .appearance-content :where(a.button) {
+  color: blue;
+  text-decoration: underline;
+}
+[data-appearance="bare"]
+  .appearance-content
+  [data-game]
+  :where(h1, h2, p, small, strong, summary, button:not([data-tile])) {
+  all: revert;
+}
+
+/* Original Cachemonet images, displayed together rather than in a slideshow. */
+[data-appearance="cachemonet"] {
+  background: #b7a5ed;
+  color: #211235;
+}
+.cache-decoration {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.cache-wallpaper {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.cache-panel {
+  background-size: 160px auto;
+  background-repeat: repeat;
+  background-color: #bfe7ff;
+}
+.cache-panel:nth-child(2) {
+  background-color: #edb7ff;
+  transform: skewY(-8deg) scaleY(1.2);
+}
+.cache-panel:nth-child(3) {
+  background-color: #d3ff97;
+}
+.cache-panel:nth-child(4) {
+  background-color: #ffce91;
+  transform: skewY(8deg) scaleY(1.2);
+}
+.cache-stickers {
+  position: absolute;
+  inset: 0;
+}
+.cache-stickers img {
+  position: absolute;
+  width: clamp(70px, 11vw, 155px);
+  height: clamp(70px, 12vh, 140px);
+  object-fit: contain;
+  transform: rotate(var(--tilt));
+  filter: drop-shadow(5px 5px 0 #41206580);
+}
+.cache-stickers img:nth-child(-n + 8) {
+  top: 76px;
+  left: calc(var(--sticker) * 12.5%);
+}
+.cache-stickers img:nth-child(9) {
+  left: 0;
+  top: 44%;
+}
+.cache-stickers img:nth-child(10) {
+  right: 0;
+  top: 40%;
+}
+.cache-stickers img:nth-child(11) {
+  left: 0;
+  bottom: 3%;
+}
+.cache-stickers img:nth-child(12) {
+  right: 0;
+  bottom: 3%;
+}
+[data-appearance="cachemonet"] .appearance-toolbar {
+  border: 3px double #261345;
+  background: #fff7b2;
+  color: #261345;
+  font-family: "Courier New", monospace;
+}
+[data-appearance="cachemonet"] .appearance-content {
+  padding-top: 160px;
+  max-width: 1120px;
+  width: calc(100% - 150px);
+  margin: 0 auto;
+}
+[data-appearance="cachemonet"] .topbar {
+  background: #f5d9ff;
+  border: 3px solid #261345;
+  box-shadow: 8px 8px 0 #29104c;
+}
+[data-appearance="cachemonet"] .container {
+  width: calc(100% - 32px);
+}
+[data-appearance="cachemonet"] .nav {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+[data-appearance="cachemonet"] main.content {
+  min-height: 50vh;
+  margin-top: 20px;
+  padding: 24px;
+  width: 100%;
+  background: #fffffff5;
+  border: 3px solid #261345;
+  box-shadow: 8px 8px 0 #29104c;
+}
+[data-appearance="cachemonet"] .auth-shell {
+  border: 3px solid #261345;
+  background: white;
+  box-shadow: 8px 8px 0 #29104c;
+}
+[data-appearance="cachemonet"] .auth-story {
+  background: #45206f;
+}
+[data-appearance="cachemonet"] .footer {
+  background: #fff7b2;
+  padding: 14px;
+  border: 2px solid #261345;
+}
+[data-appearance="cachemonet"] .appearance-content > .container {
+  background: white;
+  padding: 24px;
+}
+[data-appearance="cachemonet"] h1 {
+  font-family: "Courier New", monospace;
+  text-shadow: 2px 2px #ffa6eb;
+}
+[data-appearance="cachemonet"] button:not([data-tile]) {
+  border-radius: 0;
+  background: #45206f;
+  color: white;
+  border: 2px solid #261345;
+}
+[data-appearance="cachemonet"] button:disabled {
+  opacity: 0.5;
+}
+@media (max-width: 700px) {
+  .appearance-toolbar {
+    padding: 8px 12px;
+  }
+  .appearance-scope {
+    flex-basis: 100%;
+  }
+  [data-appearance="cachemonet"] .appearance-content {
+    width: calc(100% - 24px);
+    padding-top: 180px;
+  }
+  .cache-stickers img {
+    width: 22vw;
+    height: 75px;
+  }
+  .cache-stickers img:nth-child(-n + 8) {
+    top: 140px;
+    left: calc(var(--column) * 25%);
+  }
+  .cache-stickers img:nth-child(n + 5):nth-child(-n + 8) {
+    top: 220px;
+  }
+  [data-appearance="cachemonet"] main.content {
+    padding: 12px;
+  }
+  [data-appearance="cachemonet"] .container {
+    width: calc(100% - 20px);
+  }
+}

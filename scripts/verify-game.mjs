@@ -43,6 +43,7 @@ try {
   for(let a=0;a<49 && !invalid;a++) for(const b of [a+1,a+7]) if(adjacent(a,b) && !playTurn(board,a,b)){invalid=[a,b];break;}
   assert.ok(invalid);
   for(const i of invalid) await tiles.nth(i).click();
+  await ready();
   assert.equal(await moves(),30); assert.equal(await score(),0); assert.deepEqual(await state(),board);
   await tiles.nth(0).focus(); await page.keyboard.press('ArrowRight');
   assert.equal(await page.evaluate(() => document.activeElement.dataset.index),'1');

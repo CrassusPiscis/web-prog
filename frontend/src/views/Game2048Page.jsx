@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useGameMotion } from "../game/useGameMotion";
 import { useAuth } from "../auth/useAuth";
 import { createBoard, playTurn } from "../game/engine2048";
 import styles from "./Game2048Page.module.css";
@@ -25,6 +27,12 @@ export default function Game2048Page() {
   const { user } = useAuth();
   const [game, setGame] = useState(null);
   const [best, setBest] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const { run: animate, cancel: cancelMotion } = useGameMotion();
+  const cells = useRef([]);
+  const pieces = useRef([]);
+  const moving = useRef(false);
+  const pending = useRef(null);
   const [message, setMessage] = useState(
     "Управление: стрелки на клавиатуре, свайпы или кнопки под полем.",
   );
@@ -35,6 +43,11 @@ export default function Game2048Page() {
   const bestKey = `dorm-2048-best:${user?.id ?? user?.username}`;
 
   function restart() {
+    cancelMotion();
+    moving.current = false;
+    pending.current = null;
+    gesture.current = null;
+    setBusy(false);
     const next = {
       board: createBoard(),
       score: 0,
@@ -49,6 +62,10 @@ export default function Game2048Page() {
   }
 
   useEffect(() => {
+    moving.current = false;
+    pending.current = null;
+    gesture.current = null;
+    setBusy(false);
     const next = {
       board: createBoard(),
       score: 0,
@@ -66,14 +83,46 @@ export default function Game2048Page() {
     }
     record.current = Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
     setBest(record.current);
-  }, [bestKey]);
+    return () => {
+      pending.current = null;
+      current.current = null;
+      cancelMotion();
+    };
+  }, [bestKey, cancelMotion]);
 
   const move = useCallback(
-    (direction) => {
+    async function performMove(direction) {
+      if (moving.current) {
+        pending.current = direction;
+        return;
+      }
       const previous = current.current;
       if (!previous || previous.over || (previous.won && !previous.continued))
         return;
       const result = playTurn(previous.board, direction);
+      if (!result.changed) {
+        setMessage("В этом направлении сдвинуть нельзя.");
+        return;
+      }
+      moving.current = true;
+      setBusy(true);
+      const sliding = result.motions
+        .filter((item) => item.from !== item.to)
+        .map((item) => {
+          const from = cells.current[item.from].getBoundingClientRect();
+          const to = cells.current[item.to].getBoundingClientRect();
+          return {
+            element: pieces.current[item.from],
+            frames: [
+              { transform: "translate(0,0)", zIndex: 2 },
+              {
+                transform: `translate(${to.left - from.left}px,${to.top - from.top}px)`,
+                zIndex: 2,
+              },
+            ],
+          };
+        });
+      if (!(await animate(sliding, 150))) return;
       const next = {
         ...previous,
         board: result.board,
@@ -81,8 +130,10 @@ export default function Game2048Page() {
         won: previous.won || result.won,
         over: result.over,
       };
-      current.current = next;
-      setGame(next);
+      flushSync(() => {
+        current.current = next;
+        setGame(next);
+      });
       if (next.score > record.current) {
         record.current = next.score;
         setBest(next.score);
@@ -92,6 +143,25 @@ export default function Game2048Page() {
           /* Optional storage. */
         }
       }
+      const effects = result.merged.map((index) => ({
+        element: pieces.current[index],
+        frames: [
+          { transform: "scale(1)" },
+          { transform: "scale(1.13)", offset: 0.45 },
+          { transform: "scale(1)" },
+        ],
+      }));
+      if (result.spawned >= 0)
+        effects.push({
+          element: pieces.current[result.spawned],
+          frames: [
+            { transform: "scale(.25)", opacity: 0 },
+            { transform: "scale(1)", opacity: 1 },
+          ],
+        });
+      if (!(await animate(effects, 160))) return;
+      moving.current = false;
+      setBusy(false);
       setMessage(
         result.over
           ? "Ходов больше нет. Игра окончена."
@@ -103,8 +173,11 @@ export default function Game2048Page() {
                 : "Ход выполнен."
               : "В этом направлении сдвинуть нельзя.",
       );
+      const buffered = pending.current;
+      pending.current = null;
+      if (buffered) performMove(buffered);
     },
-    [bestKey],
+    [bestKey, animate],
   );
 
   useEffect(() => {
@@ -132,9 +205,9 @@ export default function Game2048Page() {
     return () => window.removeEventListener("keydown", keydown);
   }, [move]);
 
-  const blocked = !game || game.over || (game.won && !game.continued);
+  const blocked = !game || busy || game.over || (game.won && !game.continued);
   return (
-    <section className={styles.game} aria-labelledby="title-2048">
+    <section data-game className={styles.game} aria-labelledby="title-2048">
       <h1 id="title-2048">2048</h1>
       <p>
         Очки: <strong data-testid="2048-score">{game?.score ?? 0}</strong>
@@ -152,6 +225,7 @@ export default function Game2048Page() {
         tabIndex={0}
         role="group"
         aria-label="Поле 2048, 4 на 4"
+        aria-busy={busy}
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;
           gesture.current = {
@@ -187,15 +261,23 @@ export default function Game2048Page() {
             <div
               key={index}
               className={styles.cell}
+              ref={(element) => {
+                cells.current[index] = element;
+              }}
               data-cell={index}
               data-value={value}
               aria-label={`Строка ${Math.floor(index / 4) + 1}, столбец ${(index % 4) + 1}: ${value || "пусто"}`}
             >
               {value > 0 && (
-                <>
+                <div
+                  className={styles.piece}
+                  ref={(element) => {
+                    pieces.current[index] = element;
+                  }}
+                >
                   <Meme value={value} />
                   <span className={styles.number}>{value}</span>
-                </>
+                </div>
               )}
             </div>
           ))
@@ -218,7 +300,7 @@ export default function Game2048Page() {
         </button>
       </p>
       <p role="status">{message}</p>
-      {game?.won && !game.continued && !game.over && (
+      {game?.won && !game.continued && !game.over && !busy && (
         <button
           onClick={() => {
             const next = { ...current.current, continued: true };
@@ -231,7 +313,7 @@ export default function Game2048Page() {
           Продолжить после 2048
         </button>
       )}
-      {game?.over && (
+      {game?.over && !busy && (
         <p>
           <button onClick={restart}>Сыграть ещё</button>
         </p>

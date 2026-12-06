@@ -19,7 +19,9 @@ export function mergeLine(line) {
 export function moveBoard(board, direction) {
   if (!["left", "right", "up", "down"].includes(direction))
     throw new Error("Invalid direction");
-  const next = [...board];
+  const next = Array(SIZE * SIZE).fill(0);
+  const motions = [],
+    merged = [];
   let score = 0;
   for (let row = 0; row < SIZE; row++) {
     const indices = Array.from({ length: SIZE }, (_, col) => {
@@ -28,15 +30,26 @@ export function moveBoard(board, direction) {
       if (direction === "up") return col * SIZE + row;
       return (SIZE - 1 - col) * SIZE + row;
     });
-    const result = mergeLine(indices.map((index) => board[index]));
-    indices.forEach((index, col) => {
-      next[index] = result.line[col];
-    });
-    score += result.score;
+    const occupied = indices.filter((index) => board[index] !== 0);
+    let target = 0;
+    for (let i = 0; i < occupied.length; i++) {
+      const from = occupied[i],
+        to = indices[target++];
+      const value = board[from];
+      motions.push({ from, to, value });
+      if (i + 1 < occupied.length && board[occupied[i + 1]] === value) {
+        motions.push({ from: occupied[++i], to, value });
+        next[to] = value * 2;
+        score += next[to];
+        merged.push(to);
+      } else next[to] = value;
+    }
   }
   return {
     board: next,
     score,
+    motions,
+    merged,
     changed: next.some((value, i) => value !== board[i]),
   };
 }
@@ -72,6 +85,9 @@ export function playTurn(board, direction, rng = Math.random) {
   return {
     ...result,
     board: next,
+    spawned: result.changed
+      ? next.findIndex((value, i) => value > 0 && result.board[i] === 0)
+      : -1,
     won: next.some((value) => value >= 2048),
     over: !canMove(next),
   };

@@ -1,4 +1,5 @@
 import "../index.css";
+import AppearanceProvider from "../appearance/AppearanceProvider";
 
 export const metadata = {
   title: "Новая общага",
@@ -8,7 +9,9 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="ru">
-      <body>{children}</body>
+      <body>
+        <AppearanceProvider>{children}</AppearanceProvider>
+      </body>
     </html>
   );
 }

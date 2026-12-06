@@ -15,7 +15,7 @@ try {
   await anon.goto(base+'/2048');
   assert.ok(anon.url().includes('/login?next='));
   await anonymous.close();
-  const context = await browser.newContext({viewport:{width:1280,height:950},hasTouch:true});
+  const context = await browser.newContext({viewport:{width:1280,height:950},hasTouch:true,reducedMotion:'reduce'});
   await context.addInitScript(() => { Math.random = () => 0; });
   const login = await context.request.post(base+'/api/auth/login',{headers:{Origin:base},data:{username:env.BOOTSTRAP_ADMIN_USERNAME || 'admin',password:env.BOOTSTRAP_ADMIN_PASSWORD}});
   assert.equal(login.status(),200);
@@ -33,6 +33,7 @@ try {
     board=result.board; score+=result.score;
     await action();
     await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll('[data-cell]')].map(n=>Number(n.dataset.value))) === JSON.stringify(expected),board);
+    await page.waitForFunction(() => document.querySelector('[aria-label="Поле 2048, 4 на 4"]')?.getAttribute('aria-busy') === 'false');
     assert.equal(Number(await page.getByTestId('2048-score').textContent()),score);
     return result;
   }
@@ -84,7 +85,8 @@ try {
 
   await page.getByRole('link',{name:'Три в ряд',exact:true}).click();
   await page.locator('[data-index="48"]').waitFor();
-  assert.equal(await page.locator('.brand-photo').count(),0);
+  await page.getByLabel('Стиль страницы:',{exact:true}).selectOption('bare');
+  assert.equal(await page.locator('.brand-photo').isVisible(),false);
   await page.getByRole('link',{name:'Студенты',exact:true}).click();
   await page.locator('.brand-photo').waitFor();
   assert.deepEqual(errors,[]);
