@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Lab 3 students and JWT",
+    "name": "Students API and JWT",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

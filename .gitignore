@@ -7,5 +7,8 @@ frontend/.env
 frontend/.next/
 realtime/node_modules/
 realtime/data/
-output/lab6/
-output/game/
+/output/
+
+# Local IntelliJ configuration and exported audit data
+/.idea/
+/audit.jsonl

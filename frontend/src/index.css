@@ -228,20 +228,6 @@ fieldset:disabled {
 .brand:hover {
   text-decoration: none;
 }
-.brand-dot {
-  color: #83a04a;
-  margin-left: -10px;
-}
-.brand-icon {
-  display: inline-grid;
-  place-items: center;
-  background: var(--green);
-  color: var(--accent);
-  width: 35px;
-  height: 39px;
-  border-radius: 10px;
-  font-size: 24px;
-}
 .nav nav {
   display: flex;
   flex-wrap: wrap;
@@ -709,9 +695,6 @@ tbody tr:hover {
   }
   .brand {
     font-size: 22px;
-  }
-  .brand-icon {
-    display: none;
   }
   .account {
     width: 100%;

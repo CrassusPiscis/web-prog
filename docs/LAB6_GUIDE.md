@@ -119,7 +119,7 @@ npm.cmd run build
 cd ../backend
 .\mvnw.cmd -B -ntp test
 cd ..
-node scripts/verify-lab5.mjs
+node scripts/verify-web.mjs
 ```
 
 Браузерная интеграционная проверка `scripts/verify-lab6.mjs` требует установленный Playwright и Chrome. Можно указать путь к `playwright/index.mjs` через `PLAYWRIGHT_MODULE`. `LAB6_URL` и `LAB6_JAVA_URL` задают адреса (по умолчанию 8080 и 8000). Скрипт создаёт временных студентов и удаляет их, создаёт тестового USER; используйте отдельную БД. При заданном `LAB6_COMPOSE_PROJECT` он также останавливает/запускает контейнер Node для проверки восстановления. Это не нужно включать на общем стенде.

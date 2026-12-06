@@ -7,7 +7,7 @@ import { randomInt } from "node:crypto";
 const env = Object.fromEntries(readFileSync(new URL("../.env", import.meta.url), "utf8")
   .split(/\r?\n/).filter(line => line && !line.startsWith("#") && line.includes("="))
   .map(line => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1).replace(/^['"]|['"]$/g, "")]));
-const base = process.env.LAB5_URL || `http://localhost:${env.FRONTEND_PORT || 8080}`;
+const base = process.env.WEB_URL || `http://localhost:${env.FRONTEND_PORT || 8080}`;
 const jar = new Map();
 async function call(path, { body, ...options } = {}) {
   const response = await fetch(base + path, {

@@ -1,4 +1,4 @@
-# Новая общага — лабораторные №3–6
+# Новая общага — Lab6
 
 Next.js 16 (App Router) + React + Context API + RxJS; Spring Boot + Spring Security + jOOQ; PostgreSQL; отдельный Node.js-сервис + WebRTC (werift); Nginx.
 
@@ -55,6 +55,27 @@ docker compose up -d --no-deps --build frontend
 
 При смене порта frontend задай в корневом `.env` также `APP_ORIGIN`, например `FRONTEND_PORT=8090` и `APP_ORIGIN=http://localhost:8090`. Открывай сайт именно по этому origin. Для HTTPS установи `COOKIE_SECURE=true`.
 
+## Игры
+
+После входа доступны [«Три в ряд»](http://localhost:8080/game) и [2048](http://localhost:8080/2048).
+Логика и рекорды работают в браузере. Описание и сценарии защиты:
+[MATCH3.md](docs/MATCH3.md), [GAME2048.md](docs/GAME2048.md).
+
+## Структура проекта
+
+- `frontend/` — Next.js, интерфейс студентов и игры.
+- `backend/` — Java API, авторизация и PostgreSQL.
+- `realtime/` — Node.js, журнал, CSV и WebRTC.
+- `gateway/` — актуальная конфигурация Nginx.
+- `scripts/` — настройка окружения, миграция, демонстрационные данные и проверки.
+- `postman/backend.postman_collection.json` — запросы к действующему Java API.
+- `docs/` — инструкции по текущей архитектуре и играм.
+
+Запуск всех сервисов описан в корневом `docker-compose.yml`. Локальные настройки
+IntelliJ, `.env`, выгрузка `audit.jsonl`, резервные копии `tmp/` и результаты
+проверок `output/` не включаются в Git. Старые версии лабораторных доступны
+в истории репозитория.
+
 ## Разработка frontend
 
 Нужны Node.js 24 LTS и npm. Backend и PostgreSQL можно оставить в Docker.
@@ -68,7 +89,7 @@ npm.cmd run dev
 
 Открой http://localhost:5173. Настройки `.env.local`: `BACKEND_URL=http://127.0.0.1:8000`, `APP_ORIGIN=http://localhost:5173`, `COOKIE_SECURE=false`. Это серверные переменные, в браузер они не передаются.
 
-## Что реализовано в пятой лабораторной
+## Серверный рендеринг и авторизация
 
 - Настоящий SSR: список, карточка и данные для редактирования загружаются сервером Next.js до выдачи страницы. Профиль приходит с серверной проверкой пользователя.
 - Файловая маршрутизация: `/login`, `/register`, `/students`, `/students/[id]`, `/students/new`, `/students/[id]/edit`, `/profile`.
@@ -94,10 +115,14 @@ npm.cmd run build
 Проверка с работающим Docker из корня проекта:
 
 ```powershell
-node scripts/verify-lab5.mjs
+node scripts/verify-web.mjs
 ```
 
-Этот скрипт использует администратора из `.env`, создаёт одну временную запись студента и удаляет её. Проверяет SSR HTML, JWT refresh, CSRF, CRUD, инвалидацию кеша, ошибки, logout. Если сайт на другом адресе, задай `LAB5_URL`.
+Этот скрипт использует администратора из `.env`, создаёт одну временную запись студента и удаляет её. Проверяет SSR HTML, JWT refresh, CSRF, CRUD, инвалидацию кеша, ошибки, logout. Если сайт на другом адресе, задай `WEB_URL`.
+
+Проверки Node.js: `cd realtime`, затем `npm.cmd test`.
+WebRTC/CSV: `node scripts/verify-lab6.mjs` (изолированное окружение, см. [руководство](docs/LAB6_GUIDE.md)).
+Игры: `node scripts/verify-game.mjs` и `node scripts/verify-2048.mjs` (Playwright + Chrome).
 
 Backend при необходимости: `cd backend`, затем `.\mvnw.cmd -B -ntp test` (JDK 21+).
 
@@ -108,7 +133,7 @@ frontend/src/
   app/          серверные страницы, layouts, API route handlers, error/404
   proxy.js      middleware: сессия, refresh, перенаправления, проверка роли
   server/       HTTP к Java, cookie, кеш, серверные проверки пользователя
-  views/        интерактивные React-компоненты экранов (раньше pages/)
+  views/        интерактивные React-компоненты экранов
   components/   таблица, меню, фильтры, пагинация, состояния, синхронизация
   auth/         Context пользователя, полученного при SSR
   api/          браузерные запросы к Next.js BFF и сообщения между вкладками
@@ -117,10 +142,7 @@ frontend/src/
   utils/        начальные фильтры и валидация
 ```
 
-Разбор переноса и сценарий защиты: [docs/LAB5_GUIDE.md](docs/LAB5_GUIDE.md).
-Материалы четвёртой лабы в `docs/LAB4_GUIDE.md` и прежний PDF относятся к прошлой Vite-версии: сведения о React Router, sessionStorage и Nginx в них теперь исторические.
-
-Старые HTML и корневые `js/`, `css/`, Dockerfile, nginx.conf оставлены от лабы №3. Текущий Compose использует `frontend/Dockerfile` и Next.js.
+Разбор SSR, авторизации и кеша: [docs/SSR_GUIDE.md](docs/SSR_GUIDE.md).
 
 ## Границы учебной реализации
 
