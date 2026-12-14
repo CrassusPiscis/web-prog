@@ -1,13 +1,13 @@
 name: webprog-lab4
 services:
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
     volumes:
       - ./realtime/data/ollama:/root/.ollama
   gateway:
     image: nginx:1.28-alpine
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "${LAB_BIND_IP:-127.0.0.1}:${FRONTEND_PORT:-8080}:80"
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
@@ -30,7 +30,7 @@ services:
       OLLAMA_URL: http://ollama:11434
       RTC_PUBLIC_IP: ${RTC_PUBLIC_IP:-127.0.0.1}
     ports:
-      - "40000-40049:40000-40049/udp"
+      - "${LAB_BIND_IP:-127.0.0.1}:40000-40049:40000-40049/udp"
     volumes:
       - realtime_data:/data
     depends_on:
@@ -38,7 +38,7 @@ services:
   backend:
     build: ./backend
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "${LAB_BIND_IP:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     environment:
       SERVER_PORT: 8000
       REALTIME_URL: http://realtime:3001
