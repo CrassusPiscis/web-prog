@@ -1,10 +1,12 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { prepare, splitText } from "../src/rag/prepare.js";
-import { grounded, nearest } from "../src/rag/models.js";
+import { grounded, nearest, verifiedAnswer } from "../src/rag/models.js";
 import { RagQueue } from "../src/rag/queue.js";
 
 const msg = {
@@ -99,4 +101,134 @@ test("bad import fails in background, isolates users and persists interruption s
   assert.equal(next.status("two").stage, "failed");
   assert.equal(next.status("two").processed, 7);
   next.jobs.close();
+});
+
+test("Price requests prioritize sellers and collapse duplicate quotes", () => {
+  const rows = [
+    "Кто продаёт лампу?",
+    "Продам лампу за 350 рублей",
+    "Продам лампу за 350 рублей!",
+  ].map((quote, id) => ({
+    id,
+    quote,
+    date: "2026-01-01",
+    vector: new Uint8Array(new Float32Array([1, 0]).buffer),
+  }));
+  const hits = nearest(rows, [1, 0], "Сколько стоит лампа?");
+  assert.deepEqual(
+    hits.map((h) => h.id),
+    [1, 0],
+  );
+});
+test("Verified answers preserve price units, reject invented figures and mark missing details", () => {
+  const hits = [{ id: 77, quote: "Продам стол цвета венге за 8тр" }];
+  const output = {
+    answer: "Стол цвета венге стоит 8000 рублей",
+    missing: "",
+    ids: [77],
+  };
+  const check = (answer) =>
+    verifiedAnswer("Сколько стоит стол?", { ...output, answer }, hits);
+  assert.equal(check(output.answer).answer, output.answer);
+  assert.doesNotMatch(check("Стоимость 77 рублей").answer, /77 рублей/);
+  assert.match(check("Цена 9999 рублей").answer, /венге за 8тр/);
+  assert.equal(
+    verifiedAnswer("Цена и пробег?", { ...output, answer: "Цена 50 тысяч" }, [
+      { id: 77, quote: "Авто за 50 тысяч" },
+    ]).kind,
+    "partial",
+  );
+  assert.equal(
+    verifiedAnswer("Цена?", { ...output, ids: [77, 19] }, hits).kind,
+    "none",
+  );
+});
+test(
+  "Retry resumes per owner and keeps the previous index readable on failure",
+  { timeout: 20000 },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "final-rag-"));
+    const before = process.env.OLLAMA_URL;
+    let batches = [],
+      fail = false,
+      finish;
+    const server = createServer(async (req, res) => {
+      let raw = "";
+      req.setEncoding("utf8");
+      for await (const part of req) raw += part;
+      const data = JSON.parse(raw);
+      if (data.input) {
+        batches.push(data.input.length);
+        if (fail && data.input.length === 1) res.statusCode = 503;
+        return res.end(
+          JSON.stringify({ embeddings: data.input.map(() => [1, 0]) }),
+        );
+      }
+      const records = JSON.parse(data.messages[1].content).announcements;
+      res.end(
+        JSON.stringify({
+          message: {
+            content: JSON.stringify({
+              answer: "Белый стол",
+              missing: "",
+              ids: [records[0].id],
+            }),
+          },
+        }),
+      );
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    process.env.OLLAMA_URL = "http://127.0.0.1:" + server.address().port;
+    const q = new RagQueue(dir, (_, job) => {
+      if (["failed", "done"].includes(job.stage)) finish(job);
+    });
+    t.after(() => {
+      q.jobs.close();
+      server.close();
+      if (before === undefined) delete process.env.OLLAMA_URL;
+      else process.env.OLLAMA_URL = before;
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    });
+    let i = 0;
+    function index(owner, messages) {
+      return new Promise((resolve) => {
+        finish = resolve;
+        const file = join(dir, ++i + ".upload");
+        writeFileSync(file, JSON.stringify({ messages }));
+        q.enqueue(owner, file);
+      });
+    }
+    assert.equal((await index("a", [msg])).stage, "done");
+    const data = Array.from({ length: 17 }, (_, i) => ({
+      ...msg,
+      id: 100 + i,
+      text: "Лот " + i,
+    }));
+    fail = true;
+    const failed = await index("a", data);
+    assert.equal(failed.stage, "failed");
+    assert.equal(failed.processed, 16);
+    assert.equal(failed.index.messages, 1);
+    assert.equal((await q.ask("a", "Цвет ID 31?")).sources[0].id, 31);
+    await assert.rejects(q.ask("b", "Стол?"), /загрузите/);
+    fail = false;
+    batches = [];
+    assert.equal((await index("a", data)).stage, "done");
+    assert.deepEqual(batches, [1]);
+    batches = [];
+    await index("b", data);
+    assert.deepEqual(batches, [16, 1]);
+  },
+);
+
+test("Отделяет недостающие сведения от подтверждённой цены", () => {
+  const turn = verifiedAnswer(
+    "Сколько стоит чайник и какая у него марка?",
+    { ids: [41077], answer: "Чайник стоит 249 рублей. Марка не указана.", missing: "" },
+    [{ id: 41077, quote: "продам чайник 249 (рублей)" }],
+  );
+  assert.equal(turn.kind, "partial");
+  assert.equal(turn.answer, "Чайник стоит 249 рублей.");
+  assert.equal(turn.missing, "Марка не указана.");
 });

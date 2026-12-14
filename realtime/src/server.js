@@ -115,7 +115,7 @@ const server = createServer(async (req, res) => {
 rag.attach(server);
 server.requestTimeout = 120000;
 server.headersTimeout = 10000;
-server.listen(Number(process.env.PORT || 3001), "0.0.0.0");
+server.listen(Number(process.env.PORT || 3001), process.env.REALTIME_HOST || "0.0.0.0");
 
 const janitor = setInterval(() => {
   for (const session of sessions.values()) if (Date.now() - session.lastSeen > 60000) close(session);

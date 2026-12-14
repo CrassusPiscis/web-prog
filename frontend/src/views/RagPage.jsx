@@ -78,7 +78,9 @@ function Answer({ turn, publicGroup, select }) {
       </Bubble>
       <Bubble author="Помощник" when={turn.date} bot>
         {turn.kind === "partial" && (
-          <small>Часть сведений не указана в объявлениях</small>
+          <small>
+            {turn.missing || "Часть сведений не указана в объявлениях"}
+          </small>
         )}
         <p data-testid="rag-answer">{turn.answer}</p>
         {!!turn.sources.length && (
@@ -121,7 +123,7 @@ export default function RagPage() {
   const [file, setFile] = useState(null),
     [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""),
-    [room, setRoom] = useState(true);
+    [room, setRoom] = useState(false);
   const channel = useRef(null);
   const [typing, setTyping] = useState(null);
   const [posts, setPosts] = useState([]),
@@ -146,7 +148,7 @@ export default function RagPage() {
     : !!pending || !index || active || uploading || loading;
   const setText = room ? setDraft : setQuestion;
   useEffect(() => {
-    if (sessionStorage.getItem("rag.mode") === "private") setRoom(false);
+    if (sessionStorage.getItem("rag.mode") === "room") setRoom(true);
   }, []);
 
   useEffect(() => {
@@ -389,6 +391,8 @@ export default function RagPage() {
                 <br />В поиске · {index.messages}
                 <br />
                 Фрагментов · {index.chunks}
+                <br />
+                {index.embeddingModel} · {index.chatModel}
               </p>
             )}
             {!index && (
@@ -467,7 +471,15 @@ export default function RagPage() {
             )}
             {job?.id && (
               <>
-                <span hidden>Задача {job.id}</span>
+                {!active && (
+                  <details>
+                    <summary>Задача индексации</summary>
+                    <small>{job.id}</small>
+                    <small>
+                      {job.processed} из {job.total} фрагментов
+                    </small>
+                  </details>
+                )}
                 {active && (
                   <>
                     <progress
@@ -481,7 +493,12 @@ export default function RagPage() {
                 )}
               </>
             )}
-            {job?.error && <p className={styles.error}>{job.error}</p>}
+            {job?.error && (
+              <p className={styles.error}>
+                {job.error} При повторной загрузке файла готовые векторы будут
+                использованы снова.
+              </p>
+            )}
           </div>
         </aside>
 

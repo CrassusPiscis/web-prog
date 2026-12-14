@@ -10,12 +10,16 @@ function New-RandomSecret {
 }
 if (Test-Path -LiteralPath $target) {
     $existing = [System.IO.File]::ReadAllText($target)
-    if ($existing -notmatch '(?m)^REALTIME_SERVICE_TOKEN=.+') {
-        $existing = $existing -replace '(?m)^REALTIME_SERVICE_TOKEN=.*\r?\n?', ''
-        $existing = $existing.TrimEnd() + "`r`nREALTIME_SERVICE_TOKEN=" + (New-RandomSecret 48) + "`r`n"
+    foreach ($key in @('REALTIME_SERVICE_TOKEN', 'FINAL_JWT_SECRET', 'FINAL_SERVICE_TOKEN')) {
+        if ($existing -notmatch "(?m)^${key}=[^\r\n]+") {
+            $existing = $existing -replace "(?m)^${key}=.*\r?\n?", ''
+            $existing = $existing.TrimEnd() + "`r`n$key=" + (New-RandomSecret 48) + "`r`n"
+            Write-Output "Added $key"
+        }
+    }
+    if ($existing -cne [System.IO.File]::ReadAllText($target)) {
         [System.IO.File]::WriteAllText($target, $existing, (New-Object System.Text.UTF8Encoding $false))
-        Write-Output 'Added REALTIME_SERVICE_TOKEN; existing credentials preserved.'
-    } else { Write-Output '.env already configured; no changes made.' }
+    }
     exit 0
 }
 $settings = @(
@@ -23,11 +27,13 @@ $settings = @(
     ('DB_PASSWORD=' + (New-RandomSecret 24))
     ('JWT_SECRET=' + (New-RandomSecret 48))
     ('REALTIME_SERVICE_TOKEN=' + (New-RandomSecret 48))
-    'RTC_PUBLIC_IP=127.0.0.1'
+    ('FINAL_JWT_SECRET=' + (New-RandomSecret 48))
+    ('FINAL_SERVICE_TOKEN=' + (New-RandomSecret 48))
+    'FINAL_RTC_IP=127.0.0.3'
     'JWT_ACCESS_EXPIRATION_MS=900000'
     'JWT_REFRESH_EXPIRATION_MS=604800000'
-    'FRONTEND_PORT=8080'
-    'BACKEND_PORT=8000'
+    'FINAL_FRONTEND_PORT=8082'
+    'FINAL_BACKEND_PORT=8002'
     'BOOTSTRAP_ADMIN_USERNAME=admin'
     'BOOTSTRAP_ADMIN_EMAIL=admin@example.com'
     ('BOOTSTRAP_ADMIN_PASSWORD=' + (New-RandomSecret 18))

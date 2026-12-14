@@ -1,21 +1,5 @@
-export function splitText(text) {
-  const result = [];
-  let start = 0;
-  while (start < text.length) {
-    let end = Math.min(start + 800, text.length);
-    if (end < text.length) {
-      const boundary = text.lastIndexOf(" ", end);
-      if (boundary > start + 480) end = boundary;
-      if (/[\uD800-\uDBFF]/.test(text[end - 1])) end--;
-    }
-    result.push(text.slice(start, end).trim());
-    if (end === text.length) break;
-    start = end - 100;
-    if (/[\uDC00-\uDFFF]/.test(text[start])) start++;
-  }
-  return result;
-}
-
+import { splitText } from "./telegram.js";
+export { splitText };
 export function prepare(input) {
   if (!Array.isArray(input?.messages))
     throw Error("Нужен JSON-экспорт одного чата Telegram с массивом messages.");
@@ -73,7 +57,7 @@ export function prepare(input) {
       .replace(/[\u200B\uFEFF]/gu, "")
       .replace(/\s+/gu, " ")
       .trim();
-    if (!/\p{L}{2}/u.test(text.replace(/https?:\/\/\S+|@\w+/giu, ""))) {
+    if (!/[\p{L}\p{N}]/u.test(text.replace(/https?:\/\/\S+|@\w+/giu, ""))) {
       stats.skipped++;
       continue;
     }
