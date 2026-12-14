@@ -101,6 +101,7 @@ export const config = {
   matcher: [
     "/students/:path*",
     "/profile",
+    "/rag",
     "/game",
     "/2048",
     "/realtime",

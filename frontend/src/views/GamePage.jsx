@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useGameSound } from "../game/useGameSound";
 import { useGameMotion } from "../game/useGameMotion";
 import { useAuth } from "../auth/useAuth";
 import {
@@ -46,6 +47,12 @@ function Portrait({ student }) {
 
 export default function GamePage() {
   const { user } = useAuth();
+  const {
+    enabled: soundEnabled,
+    toggle: toggleSound,
+    playMove: playSound,
+    stop: stopSound,
+  } = useGameSound();
   const [board, setBoard] = useState(null);
   const [selected, setSelected] = useState(null);
   const [hint, setHint] = useState([]);
@@ -79,10 +86,12 @@ export default function GamePage() {
     return () => {
       generation.current++;
       cancelMotion();
+      stopSound();
     };
-  }, [bestKey, cancelMotion]);
+  }, [bestKey, cancelMotion, stopSound]);
 
   function restart() {
+    stopSound();
     generation.current++;
     cancelMotion();
     lock.current = false;
@@ -111,6 +120,7 @@ export default function GamePage() {
     }
     const first = selected;
     const turn = playTurn(board, first, index);
+    if (turn) playSound();
     const current = generation.current;
     lock.current = true;
     setBusy(true);
@@ -260,6 +270,9 @@ export default function GamePage() {
         <h1 id="game-title">Три в ряд</h1>
         <button onClick={restart} disabled={!board}>
           Новая игра
+        </button>{" "}
+        <button type="button" onClick={toggleSound} aria-pressed={soundEnabled}>
+          Звук: {soundEnabled ? "вкл" : "выкл"}
         </button>
       </div>
       <div>

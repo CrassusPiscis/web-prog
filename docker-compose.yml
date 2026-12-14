@@ -1,5 +1,38 @@
 name: webprog-lab4
+x-ollama-image: &ollama-image ollama/ollama:0.40.22
+x-models: &models
+  RAG_EMBED_MODEL: ${RAG_EMBED_MODEL:-qwen3-embedding:0.6b}
+  RAG_CHAT_MODEL: ${RAG_CHAT_MODEL:-qwen3.5:9b}
+  ROOM_CHAT_MODEL: ${ROOM_CHAT_MODEL:-}
+
 services:
+  ollama:
+    image: *ollama-image
+    gpus: all
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama_data:/root/.ollama
+      - ollama_cuda:/root/.nv
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  ollama-init:
+    image: *ollama-image
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      <<: *models
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "/init-models.sh"]
+    volumes:
+      - ./scripts/init-models.sh:/init-models.sh:ro
+    restart: "no"
   gateway:
     image: nginx:1.28-alpine
     ports:
@@ -23,13 +56,19 @@ services:
       BACKEND_URL: http://backend:8000
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
       REALTIME_SERVICE_TOKEN: ${REALTIME_SERVICE_TOKEN:?Run scripts/init-env.ps1}
+      <<: *models
+      OLLAMA_URL: http://ollama:11434
       RTC_PUBLIC_IP: ${RTC_PUBLIC_IP:-127.0.0.1}
     ports:
       - "40000-40049:40000-40049/udp"
     volumes:
       - realtime_data:/data
+      - ./tmp/lab7/public-example:/samples:ro
     depends_on:
-      - backend
+      backend:
+        condition: service_started
+      ollama-init:
+        condition: service_completed_successfully
   backend:
     build: ./backend
     ports:
@@ -64,5 +103,7 @@ services:
       timeout: 5s
       retries: 10
 volumes:
+  ollama_data:
+  ollama_cuda:
   postgres_data:
   realtime_data:

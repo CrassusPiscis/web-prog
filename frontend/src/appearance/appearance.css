@@ -71,7 +71,16 @@
 }
 [data-appearance="bare"]
   .appearance-content
-  :where(:not([data-game], [data-game] *, svg, svg *)) {
+  :where(
+    :not(
+      [data-game],
+      [data-game] *,
+      [data-game-music],
+      [data-game-music] *,
+      svg,
+      svg *
+    )
+  ) {
   all: revert;
   box-sizing: border-box;
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useGameSound } from "../game/useGameSound";
 import { useGameMotion } from "../game/useGameMotion";
 import { useAuth } from "../auth/useAuth";
 import { createBoard, playTurn } from "../game/engine2048";
@@ -25,6 +26,12 @@ function Meme({ value }) {
 
 export default function Game2048Page() {
   const { user } = useAuth();
+  const {
+    enabled: soundEnabled,
+    toggle: toggleSound,
+    playMove: playSound,
+    stop: stopSound,
+  } = useGameSound();
   const [game, setGame] = useState(null);
   const [best, setBest] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -43,6 +50,7 @@ export default function Game2048Page() {
   const bestKey = `dorm-2048-best:${user?.id ?? user?.username}`;
 
   function restart() {
+    stopSound();
     cancelMotion();
     moving.current = false;
     pending.current = null;
@@ -87,8 +95,9 @@ export default function Game2048Page() {
       pending.current = null;
       current.current = null;
       cancelMotion();
+      stopSound();
     };
-  }, [bestKey, cancelMotion]);
+  }, [bestKey, cancelMotion, stopSound]);
 
   const move = useCallback(
     async function performMove(direction) {
@@ -104,6 +113,7 @@ export default function Game2048Page() {
         setMessage("В этом направлении сдвинуть нельзя.");
         return;
       }
+      playSound();
       moving.current = true;
       setBusy(true);
       const sliding = result.motions
@@ -177,7 +187,7 @@ export default function Game2048Page() {
       pending.current = null;
       if (buffered) performMove(buffered);
     },
-    [bestKey, animate],
+    [bestKey, animate, playSound],
   );
 
   useEffect(() => {
@@ -217,6 +227,9 @@ export default function Game2048Page() {
       <p>
         <button onClick={restart} disabled={!game}>
           Новая игра
+        </button>{" "}
+        <button type="button" onClick={toggleSound} aria-pressed={soundEnabled}>
+          Звук: {soundEnabled ? "вкл" : "выкл"}
         </button>
       </p>
       <div

@@ -1,3 +1,4 @@
+import { createRag } from "./rag/routes.js";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -13,6 +14,7 @@ if (!secret) throw new Error("REALTIME_SERVICE_TOKEN is required");
 const audit = new AuditLog(process.env.DATA_DIR || "./data");
 await audit.init();
 const command = createCommands(audit);
+const rag = createRag(origin, (process.env.DATA_DIR || "./data") + "/rag");
 const sessions = new Map();
 let stopping = false;
 const studentEvents = new StudentEventService(audit, async event => {
@@ -77,6 +79,7 @@ async function readJson(request) {
 const server = createServer(async (req, res) => {
   const respond = (status, body) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
+    if (req.url.startsWith("/realtime/rag/")) return await rag.handle(req,respond);
     if (req.method === "GET" && req.url === "/health") return respond(audit.failed || stopping ? 503 : 200, { ok: !audit.failed && !stopping });
     if (req.method === "POST" && req.url === "/internal/student-events") {
       authorizeService(req.headers["x-service-token"], secret);
@@ -109,7 +112,8 @@ const server = createServer(async (req, res) => {
     } catch { close(session); throw new ServiceError(400, "Не удалось согласовать WebRTC"); }
   } catch (error) { respond(error.status || 503, { error: { message: error.status ? error.message : "Node.js или Java временно недоступны" } }); }
 });
-server.requestTimeout = 15000;
+rag.attach(server);
+server.requestTimeout = 120000;
 server.headersTimeout = 10000;
 server.listen(Number(process.env.PORT || 3001), "0.0.0.0");
 
@@ -120,6 +124,7 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearInterval(janitor);
+  rag.close();
   const serverClosed = new Promise(resolve => server.close(resolve));
   for (const session of sessions.values()) close(session);
   await serverClosed;

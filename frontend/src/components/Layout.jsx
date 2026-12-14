@@ -1,5 +1,6 @@
 "use client";
 import Link from "./NavigationLink";
+import GameMusic from "./GameMusic";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ErrorMessage } from "./Feedback";
@@ -68,6 +69,9 @@ export default function Layout({ children }) {
               />
               Профиль
             </Link>
+            <Link href="/rag" className={pathname === "/rag" ? "active" : ""}>
+              Барахолка
+            </Link>
             <Link href="/game" className={pathname === "/game" ? "active" : ""}>
               Три в ряд
             </Link>
@@ -92,6 +96,7 @@ export default function Layout({ children }) {
       </header>
       <main className="container content">
         <ErrorMessage error={error} />
+        <GameMusic />
         {children}
       </main>
       <footer className="container footer">
