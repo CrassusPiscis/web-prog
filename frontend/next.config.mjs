@@ -2,6 +2,7 @@
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  experimental: { proxyClientMaxBodySize: "64mb", proxyTimeout: 390000 },
   async rewrites() {
     return [
       {

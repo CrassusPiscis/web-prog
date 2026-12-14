@@ -3,7 +3,7 @@ services:
   ollama:
     image: ollama/ollama:latest
     volumes:
-      - ollama_models:/root/.ollama
+      - ./realtime/data/ollama:/root/.ollama
   gateway:
     image: nginx:1.28-alpine
     ports:
@@ -69,6 +69,5 @@ services:
       timeout: 5s
       retries: 10
 volumes:
-  ollama_models:
   postgres_data:
   realtime_data:

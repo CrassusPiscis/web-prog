@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openIndex } from "./store.js";
 import { Worker } from "node:worker_threads";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -7,11 +7,7 @@ import { admin, cookieToken, javaRequest, ServiceError } from "../backend.js";
 
 export function createRag(directory, origin) {
   const file = join(directory, "rag.sqlite");
-  const db = new DatabaseSync(file);
-  db.exec(`PRAGMA journal_mode=WAL;
-    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,author TEXT,date TEXT,text TEXT);
-    CREATE TABLE IF NOT EXISTS chunks(id INTEGER REFERENCES messages(id),quote TEXT,vector BLOB);
-    CREATE TABLE IF NOT EXISTS metadata(value TEXT);`);
+  const db = openIndex(file);
   const stats = () =>
     JSON.parse(db.prepare("SELECT value FROM metadata").get()?.value || "null");
   const jobs = new Map(),

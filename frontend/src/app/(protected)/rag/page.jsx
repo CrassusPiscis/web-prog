@@ -51,12 +51,16 @@ export default function RagPage() {
               ? {
                   id,
                   stage: "failed",
+                  total: 0,
+                  processed: 0,
                   error: "Задача прервана или её статус больше не хранится.",
                 }
               : null,
           );
-        } else if (data.job.id === sessionStorage.getItem("ragJob"))
-          setJob(data.job);
+        } else {
+          const selected = sessionStorage.getItem("ragJob");
+          if (selected === data.job.id || !selected) setJob(data.job);
+        }
       };
       socket.onclose = () => {
         if (disposed) return;

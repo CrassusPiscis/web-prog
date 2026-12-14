@@ -42,6 +42,7 @@ test(
   { timeout: 25000 },
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "lab7-"));
+    let batches = [];
     let fail = false,
       invalid = false;
     const mock = createServer(async (req, res) => {
@@ -56,7 +57,9 @@ test(
           }),
         );
       if (req.url === "/api/embed") {
-        if (fail) res.statusCode = 503;
+        const size = JSON.parse(body).input.length;
+        batches.push(size);
+        if (fail && size === 1) res.statusCode = 503;
         return res.end(
           JSON.stringify({
             embeddings: JSON.parse(body).input.map((s) =>
@@ -142,7 +145,15 @@ test(
       1,
     );
     fail = true;
-    await wait((await (await upload()).json()).id, "failed");
+    const data = {
+      messages: Array.from({ length: 17 }, (_, id) => ({
+        ...one,
+        id: id + 1,
+        text: "Лот " + id,
+      })),
+    };
+    const retry = async () => (await (await post("index", data)).json()).id;
+    await wait(await retry(), "failed");
     fail = false;
     const result = await ask();
     assert.equal(result.missing, "Марка");
@@ -157,5 +168,8 @@ test(
     assert.deepEqual((await ask("космос")).sources, []);
     invalid = true;
     assert.deepEqual((await ask()).sources, []);
+    batches = [];
+    await wait(await retry(), "done");
+    assert.deepEqual(batches, [1]);
   },
 );

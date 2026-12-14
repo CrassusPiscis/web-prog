@@ -14,7 +14,7 @@ docker compose exec ollama ollama pull qwen2.5:3b
 docker compose exec ollama ollama list
 ```
 
-При первом запуске потребуется загрузить несколько ГБ. Откройте [Барахолку](http://localhost:8080/rag) на том же ПК. Используйте именно localhost при стандартном APP_ORIGIN. Войдите под ADMIN из локального .env (BOOTSTRAP_ADMIN_USERNAME и BOOTSTRAP_ADMIN_PASSWORD). При необходимости после входа выберите «Барахолка» в меню.
+Модели хранятся в realtime/data/ollama на диске проекта. Папка исключена из Git и контекста сборки. Под образ Ollama оставьте запас места на диске Docker, при распаковке он может занять больше 12 ГБ. На диске проекта потребуется ещё около 4 ГБ для моделей. Откройте [Барахолку](http://localhost:8080/rag) на том же ПК. Используйте именно localhost при стандартном APP_ORIGIN. Войдите под ADMIN из локального .env (BOOTSTRAP_ADMIN_USERNAME и BOOTSTRAP_ADMIN_PASSWORD). При необходимости после входа выберите «Барахолка» в меню.
 
 В Telegram Desktop откройте «ВЯЗЬМА БАРАХОЛКА» → меню чата → экспорт истории → машиночитаемый JSON без медиа. Выберите result.json на странице и запустите индексацию. Дождитесь «Индекс готов». Не закрывайте контейнеры. Браузер можно обновить. После окончания обновите страницу, если сессия истекла. Задавать вопросы могут также пользователи USER. Все авторизованные пользователи видят цитаты и имена авторов, поэтому используйте закрытый учебный стенд.
 
@@ -28,6 +28,18 @@ node scripts/rag-export.mjs "C:\путь\к\result.json" --demo
 
 
 Next.js 16 (App Router) + React + Context API + RxJS; Spring Boot + Spring Security + jOOQ; PostgreSQL; отдельный Node.js-сервис + WebRTC (werift); Nginx.
+
+## Проверка с локальной Ollama без Docker
+
+Используйте Node.js 24 или новее. Если Ollama уже установлена на компьютере и слушает 127.0.0.1:11434, скачайте bge-m3 и qwen2.5:3b командами ollama pull. Если модели были скачаны в проект, задайте OLLAMA_MODELS равным полному пути к realtime/data/ollama/models до запуска ollama serve.
+
+```powershell
+node scripts/rag-local.mjs index "C:\путь\к\result.json"
+node scripts/rag-local.mjs stats
+node scripts/rag-local.mjs ask "Сколько стоит чайник из сообщения ID 41077 и какая у него марка?"
+```
+
+Автономный скрипт обращается к тому же worker, что и веб-сервис, и хранит SQLite в realtime/data/rag.sqlite. У контейнера отдельный том realtime_data. Во время работы индексации через сайт дождитесь её окончания перед запуском команды index для того же файла базы. При обрыве повторите загрузку того же JSON. Готовые партии будут взяты из промежуточной таблицы.
 
 ## Лабораторная 6 — WebRTC
 
