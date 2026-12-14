@@ -1,4 +1,31 @@
-# Новая общага — Lab6
+# Новая общага — Lab7
+
+[Подробный отчёт, схема, проверка и ответы на 20 вопросов](docs/LAB7.md)
+
+## Запуск ЛР №7
+
+Из корня проекта в PowerShell при запущенном Docker Desktop выполните
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/init-env.ps1
+docker compose up -d --build
+docker compose exec ollama ollama pull bge-m3
+docker compose exec ollama ollama pull qwen2.5:3b
+docker compose exec ollama ollama list
+```
+
+При первом запуске потребуется загрузить несколько ГБ. Откройте [Барахолку](http://localhost:8080/rag) на том же ПК. Используйте именно localhost при стандартном APP_ORIGIN. Войдите под ADMIN из локального .env (BOOTSTRAP_ADMIN_USERNAME и BOOTSTRAP_ADMIN_PASSWORD). При необходимости после входа выберите «Барахолка» в меню.
+
+В Telegram Desktop откройте «ВЯЗЬМА БАРАХОЛКА» → меню чата → экспорт истории → машиночитаемый JSON без медиа. Выберите result.json на странице и запустите индексацию. Дождитесь «Индекс готов». Не закрывайте контейнеры. Браузер можно обновить. После окончания обновите страницу, если сессия истекла. Задавать вопросы могут также пользователи USER. Все авторизованные пользователи видят цитаты и имена авторов, поэтому используйте закрытый учебный стенд.
+
+Для короткой демонстрации на выгрузке от 14.12.2026 можно сначала создать подвыборку из четырёх сообщений командой ниже (Node.js 24+). Подставьте свой путь и загрузите полученный realtime/data/demo.json через ту же форму. Без --demo скрипт только печатает статистику. Полный индекс на CPU может строиться долго. Каждая успешная загрузка заменяет предыдущий индекс.
+
+```powershell
+node scripts/rag-export.mjs "C:\путь\к\result.json" --demo
+```
+
+Спросите «Сколько стоит чайник из сообщения ID 41077 и какая у него марка?». Для диагностики используйте docker compose logs --tail 50 realtime ollama. Если загрузка моделей прервалась, повторите соответствующую команду pull. Остановка без удаления томов выполняется через docker compose down. Экспорт и индекс не входят в репозиторий.
+
 
 Next.js 16 (App Router) + React + Context API + RxJS; Spring Boot + Spring Security + jOOQ; PostgreSQL; отдельный Node.js-сервис + WebRTC (werift); Nginx.
 

@@ -1,5 +1,9 @@
 name: webprog-lab4
 services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_models:/root/.ollama
   gateway:
     image: nginx:1.28-alpine
     ports:
@@ -23,6 +27,7 @@ services:
       BACKEND_URL: http://backend:8000
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
       REALTIME_SERVICE_TOKEN: ${REALTIME_SERVICE_TOKEN:?Run scripts/init-env.ps1}
+      OLLAMA_URL: http://ollama:11434
       RTC_PUBLIC_IP: ${RTC_PUBLIC_IP:-127.0.0.1}
     ports:
       - "40000-40049:40000-40049/udp"
@@ -64,5 +69,6 @@ services:
       timeout: 5s
       retries: 10
 volumes:
+  ollama_models:
   postgres_data:
   realtime_data:

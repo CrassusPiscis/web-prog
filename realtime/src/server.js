@@ -1,3 +1,4 @@
+import { createRag } from './rag/service.js';
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,6 +13,7 @@ const secret = process.env.REALTIME_SERVICE_TOKEN;
 if (!secret) throw new Error("REALTIME_SERVICE_TOKEN is required");
 const audit = new AuditLog(process.env.DATA_DIR || "./data");
 await audit.init();
+const rag = createRag(audit.directory, origin);
 const command = createCommands(audit);
 const sessions = new Map();
 let stopping = false;
@@ -66,17 +68,18 @@ function attach(session, channel) {
   };
 }
 async function readJson(request) {
-  let size = 0, data = "";
+  let size = 0, data = [];
   for await (const part of request) {
     size += part.length;
     if (size > 65536) throw new ServiceError(413, "Слишком большой запрос");
-    data += part.toString();
+    data.push(part);
   }
-  try { return JSON.parse(data); } catch { throw new ServiceError(400, "Некорректный JSON"); }
+  try { return JSON.parse(Buffer.concat(data).toString()); } catch { throw new ServiceError(400, "Некорректный JSON"); }
 }
 const server = createServer(async (req, res) => {
   const respond = (status, body) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
+    if (req.url.startsWith('/realtime/rag/')) return await rag.handle(req, respond, readJson);
     if (req.method === "GET" && req.url === "/health") return respond(audit.failed || stopping ? 503 : 200, { ok: !audit.failed && !stopping });
     if (req.method === "POST" && req.url === "/internal/student-events") {
       authorizeService(req.headers["x-service-token"], secret);
@@ -109,6 +112,7 @@ const server = createServer(async (req, res) => {
     } catch { close(session); throw new ServiceError(400, "Не удалось согласовать WebRTC"); }
   } catch (error) { respond(error.status || 503, { error: { message: error.status ? error.message : "Node.js или Java временно недоступны" } }); }
 });
+server.on('upgrade', rag.upgrade);
 server.requestTimeout = 15000;
 server.headersTimeout = 10000;
 server.listen(Number(process.env.PORT || 3001), "0.0.0.0");
@@ -120,6 +124,7 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearInterval(janitor);
+  rag.close();
   const serverClosed = new Promise(resolve => server.close(resolve));
   for (const session of sessions.values()) close(session);
   await serverClosed;

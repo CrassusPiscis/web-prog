@@ -110,6 +110,9 @@ export default function Layout({ children }) {
               />
               Профиль
             </Link>
+            <Link href="/rag" className={pathname === "/rag" ? "active" : ""}>
+              Барахолка
+            </Link>
             <Link href="/game" className={pathname === "/game" ? "active" : ""}>
               Три в ряд
             </Link>

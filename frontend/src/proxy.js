@@ -102,6 +102,7 @@ export const config = {
     "/students/:path*",
     "/profile",
     "/game",
+    "/rag",
     "/2048",
     "/realtime",
     "/api/requests/:path*",

@@ -1,0 +1,42 @@
+.page {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.page aside {
+  align-self: start;
+}
+.page label {
+  display: block;
+  font-weight: 700;
+}
+.page textarea,
+.page input,
+.page progress {
+  width: 100%;
+  margin: 12px 0;
+  accent-color: var(--green);
+}
+.page textarea {
+  resize: vertical;
+}
+.page blockquote {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-left: 4px solid var(--green);
+  background: #f4f6f2;
+}
+.page footer,
+.page small {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.86rem;
+  color: #506256;
+}
+.page [role="alert"] {
+  color: #992d20;
+}
+@media (max-width: 800px) {
+  .page :global(.transfer-grid) {
+    grid-template-columns: 1fr;
+  }
+}
