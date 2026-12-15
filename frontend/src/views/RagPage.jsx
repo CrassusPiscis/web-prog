@@ -7,6 +7,8 @@ const stages = {
   idle: "Нет индекса",
   queued: "В очереди",
   cleaning: "Очищаем сообщения",
+  splitting: "Сравниваем смысл фрагментов",
+  merging: "Объединяем связанные сообщения",
   embedding: "Строим векторы",
   saving: "Сохраняем индекс",
   done: "Индекс готов",
@@ -398,6 +400,14 @@ export default function RagPage() {
                 Фрагментов · {index.chunks}
                 <br />
                 {index.embeddingModel} · {index.chatModel}
+                {index.splitter && (
+                  <small>
+                    <br />
+                    Чанков до и после · {index.baselineChunks} → {index.chunks}
+                    <br />
+                    Смысловых границ · {index.boundaries} · Объединений · {index.merged}
+                  </small>
+                )}
               </p>
             )}
             {!index && (

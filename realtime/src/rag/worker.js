@@ -1,4 +1,5 @@
-import { saveLinks, readLinks, withDetails } from "./context.js";
+import { planSplit, semanticChunks, mergeRelated } from "./semantic.js";
+import { relationships, saveLinks, readLinks, withDetails } from "./context.js";
 import { saveTurn } from "./chat.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { DatabaseSync } from "node:sqlite";
@@ -16,10 +17,7 @@ async function index() {
   } catch {
     throw Error("Не удалось прочитать JSON. Выберите result.json одного чата.");
   }
-  const { messages, chunks, stats } = prepare(input);
-  const progress = (stage, processed) =>
-    parentPort.postMessage({ stage, processed, total: chunks.length });
-  progress("embedding", 0);
+  const { messages, chunks: original, stats } = prepare(input);
   // Commit each batch independently. Only publish the complete index.
   db.exec(
     "CREATE TABLE IF NOT EXISTS pending_vectors(model TEXT, quote TEXT, vector BLOB, PRIMARY KEY(model,quote))",
@@ -39,51 +37,71 @@ async function index() {
   const save = db.prepare(
     "INSERT OR REPLACE INTO pending_vectors VALUES(?,?,?)",
   );
-  const counts = new Map();
-  for (const { quote } of chunks)
-    counts.set(quote, (counts.get(quote) || 0) + 1);
-  let processed = 0,
-    dimension;
-  const remaining = [];
-  for (const [quote, count] of counts) {
-    const row = cached.get(embeddingModel, quote);
-    if (row) {
-      dimension ??= row.bytes / 4;
-      if (dimension !== row.bytes / 4)
-        throw new Error("Повреждён кеш векторов");
-      processed += count;
-    } else remaining.push(quote);
-  }
-  progress("embedding", processed);
-  remaining.sort((a, b) => a.length - b.length);
-  for (let i = 0; i < remaining.length; i += 16) {
-    const batch = remaining.slice(i, i + 16);
-    let vectors;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        vectors = await embed(batch);
-        break;
-      } catch (error) {
-        if (attempt === 2) throw error;
-        await new Promise((resolve) =>
-          setTimeout(resolve, 1000 * (attempt + 1)),
-        );
-      }
+  let dimension;
+  async function ensure(chunks, stage) {
+    const progress = processed => parentPort.postMessage({ stage, processed, total: chunks.length });
+    const counts = new Map();
+    for (const { quote } of chunks)
+      counts.set(quote, (counts.get(quote) || 0) + 1);
+    let processed = 0;
+    const remaining = [];
+    for (const [quote, count] of counts) {
+      const row = cached.get(embeddingModel, quote);
+      if (row) {
+        dimension ??= row.bytes / 4;
+        if (dimension !== row.bytes / 4)
+          throw new Error("Повреждён кеш векторов");
+        processed += count;
+      } else remaining.push(quote);
     }
-    db.exec("BEGIN IMMEDIATE");
-    batch.forEach((quote, j) => {
-      dimension ??= vectors[j].length;
-      if (dimension !== vectors[j].length)
-        throw new Error("Изменилась размерность эмбеддингов");
-      save.run(embeddingModel, quote, new Uint8Array(vectors[j].buffer));
-      processed += counts.get(quote);
-    });
-    db.exec("COMMIT");
-    progress("embedding", processed);
+    progress(processed);
+    remaining.sort((a, b) => a.length - b.length);
+    for (let i = 0; i < remaining.length; i += 16) {
+      const batch = remaining.slice(i, i + 16);
+      let vectors;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          vectors = await embed(batch);
+          break;
+        } catch (error) {
+          if (attempt === 2) throw error;
+          await new Promise((resolve) =>
+            setTimeout(resolve, 1000 * (attempt + 1)),
+          );
+        }
+      }
+      db.exec("BEGIN IMMEDIATE");
+      batch.forEach((quote, j) => {
+        dimension ??= vectors[j].length;
+        if (dimension !== vectors[j].length)
+          throw new Error("Изменилась размерность эмбеддингов");
+        save.run(embeddingModel, quote, new Uint8Array(vectors[j].buffer));
+        processed += counts.get(quote);
+      });
+      db.exec("COMMIT");
+      progress(processed);
+    }
   }
-  progress("saving", chunks.length);
+  const lookup = db.prepare("SELECT vector FROM pending_vectors WHERE model=? AND quote=?");
+  const vectorFor = quote => {
+    const { vector } = lookup.get(embeddingModel, quote);
+    return new Float32Array(vector.buffer.slice(vector.byteOffset, vector.byteOffset + vector.byteLength));
+  };
+  const { plans, probes } = planSplit(messages);
+  if (probes.size) await ensure(Array.from(probes, quote => ({ quote })), "splitting");
+  const split = semanticChunks(original, plans, vectorFor);
+  await ensure(split.chunks, "embedding");
+  const links = relationships(messages);
+  const { chunks, merged, semantic } = mergeRelated(split.chunks, messages, links, vectorFor);
+  if (merged) await ensure(chunks, "merging");
+  parentPort.postMessage({ stage: "saving", processed: chunks.length, total: chunks.length });
   const meta = {
     ...stats,
+    splitter: "hybrid-v1",
+    baselineChunks: original.length,
+    boundaries: split.boundaries,
+    splitMessages: split.splitMessages,
+    merged, semantic, chunks: chunks.length,
     id,
     embeddingModel,
     chatModel,
@@ -95,7 +113,7 @@ async function index() {
   try {
     const addMessage = db.prepare("INSERT INTO messages VALUES (?,?,?,?)");
     for (const m of messages) addMessage.run(m.id, m.author, m.date, m.raw);
-    saveLinks(db, messages);
+    saveLinks(db, messages, links);
     const insert = db.prepare(
       "INSERT INTO chunks SELECT ?,quote,vector FROM pending_vectors WHERE model=? AND quote=?",
     );

@@ -1,3 +1,4 @@
+import { tradeIntent, tradeScore } from "./trade.js";
 import { readFile } from "node:fs/promises";
 import { chatModel, ollama } from "./models.js";
 import { prepare } from "./prepare.js";
@@ -121,7 +122,9 @@ export function lookup(catalog, query, previous) {
   const terms = [
     ...new Set(words(query).filter((w) => w.length >= 3 && !ignore.has(w))),
   ];
+  const intent = tradeIntent(query);
   const scored = catalog
+    .filter(item => tradeScore(intent, item.quote) !== null)
     .map((item) => {
       const tokens = words(item.quote);
       const score = terms.reduce((sum, w) => {
@@ -141,7 +144,7 @@ export function lookup(catalog, query, previous) {
     .slice(0, 4)
     .map((r) => r.item);
   if (
-    previous &&
+    previous && tradeScore(intent, previous.quote) !== null &&
     /^(а |и |он[аи]? |у него|у нее|у неё|сколько|како|поч[её]м(?!у)|торг|цвет|пробег)/iu.test(
       query,
     ) &&

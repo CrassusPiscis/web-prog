@@ -46,10 +46,10 @@ export function relationships(messages) {
   return links;
 }
 
-export function saveLinks(db, messages) {
+export function saveLinks(db, messages, links = relationships(messages)) {
   db.exec("CREATE TABLE IF NOT EXISTS message_links(id INTEGER PRIMARY KEY,root INTEGER,parent INTEGER,kind TEXT); DELETE FROM message_links");
   const insert = db.prepare("INSERT INTO message_links VALUES(?,?,?,?)");
-  for (const l of relationships(messages)) insert.run(l.id, l.root, l.parent, l.kind);
+  for (const l of links) insert.run(l.id, l.root, l.parent, l.kind);
 }
 
 export function readLinks(db) {
@@ -72,7 +72,9 @@ export function withDetails(row, details, target) {
   const list = details.get(row.id);
   if (!list) return row;
   const selected = list.slice(-4);
-  const requested = list.find((x) => x.id === target);
+  const [quote, merged] = row.quote.split("\n");
+  const requested = list.find((x) => x.id === target) ?? list.find(x =>
+    merged && x.quote.replace(/\s+/gu, " ").trim() === merged);
   if (requested && !selected.includes(requested)) selected[0] = requested;
-  return { ...row, followups: selected };
+  return { ...row, quote, followups: selected };
 }

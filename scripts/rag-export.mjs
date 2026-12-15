@@ -9,6 +9,7 @@ const source = JSON.parse(
 const { stats, chunks } = prepare(source);
 const groups = Object.groupBy(chunks, (c) => c.id);
 console.log({
+  method: "baseline (без BGE-M3)",
   ...stats,
   splitMessages: Object.values(groups).filter((g) => g.length > 1).length,
 });
