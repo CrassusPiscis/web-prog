@@ -64,6 +64,9 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
+                        .requestMatchers(HttpMethod.GET, "/api/realtime/revision").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers("/api/realtime/**").hasRole("ADMIN")
+
                         .requestMatchers(
                                 "/api/auth/**"
                         ).permitAll()

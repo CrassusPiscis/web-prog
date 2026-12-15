@@ -42,5 +42,7 @@ test("login redirect cannot leave application", () => {
   ]) {
     assert.equal(safeReturnPath(value), "/students");
   }
+  assert.equal(safeReturnPath("/rag"), "/rag");
+  assert.equal(safeReturnPath("/rag-evil"), "/students");
   assert.equal(safeReturnPath("/students/12/edit"), "/students/12/edit");
 });

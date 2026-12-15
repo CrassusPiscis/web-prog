@@ -2,6 +2,7 @@ const CHANNEL_NAME = "new-dormitory-students";
 const EVENT_TYPE = "students-changed";
 
 export function notifyStudentChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT_TYPE));
   if (typeof BroadcastChannel === "undefined") return;
 
   const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -44,12 +45,14 @@ export function subscribeToStudentChanges(onChange) {
   }
 
   window.addEventListener("focus", refreshWhenVisible);
+  window.addEventListener(EVENT_TYPE, scheduleRefresh);
   document.addEventListener("visibilitychange", refreshWhenVisible);
 
   return () => {
     clearTimeout(timer);
 
     window.removeEventListener("focus", refreshWhenVisible);
+    window.removeEventListener(EVENT_TYPE, scheduleRefresh);
     document.removeEventListener("visibilitychange", refreshWhenVisible);
 
     channel?.close();

@@ -184,6 +184,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(415).body(ApiErrorResponse.of(415, "Unsupported media type"));
     }
 
+    @ExceptionHandler(com.example.webprog.service.StudentTransferService.Conflict.class)
+    public ResponseEntity<ApiErrorResponse> handleImportConflict(com.example.webprog.service.StudentTransferService.Conflict exception) {
+        return ResponseEntity.status(409).body(ApiErrorResponse.of(409, exception.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpected(
             Exception exception

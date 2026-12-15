@@ -55,6 +55,13 @@ public class StudentRepository {
         this.dsl = dsl;
     }
 
+    public List<StudentResponse> snapshot() {
+        return dsl.select(ID, FULL_NAME, STUDENT_GROUP, ISU_ID, DORMITORY, ROOM, MOVE_IN_DATE, FOREIGNER, NOTES)
+                .from(STUDENTS).orderBy(ID).limit(2001).fetch(r -> new StudentResponse(
+                r.get(ID), r.get(FULL_NAME), r.get(STUDENT_GROUP), r.get(ISU_ID), r.get(DORMITORY),
+                r.get(ROOM), r.get(MOVE_IN_DATE), r.get(FOREIGNER), r.get(NOTES)));
+    }
+
     public PageResponse<StudentResponse> findAll(
             com.example.webprog.dto.StudentFilters filters,
             String group,

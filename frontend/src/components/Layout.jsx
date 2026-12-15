@@ -1,5 +1,6 @@
 "use client";
 import Link from "./NavigationLink";
+import GameMusic from "./GameMusic";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ErrorMessage } from "./Feedback";
@@ -34,6 +35,14 @@ export default function Layout({ children }) {
             Новая общага
           </Link>
           <nav>
+            {user?.role === "ADMIN" && (
+              <Link
+                href="/realtime"
+                className={pathname === "/realtime" ? "active" : ""}
+              >
+                Журнал и CSV
+              </Link>
+            )}
             <Link
               href="/students"
               className={pathname.startsWith("/students") ? "active" : ""}
@@ -60,6 +69,15 @@ export default function Layout({ children }) {
               />
               Профиль
             </Link>
+            <Link href="/rag" className={pathname === "/rag" ? "active" : ""}>
+              Барахолка
+            </Link>
+            <Link href="/game" className={pathname === "/game" ? "active" : ""}>
+              Три в ряд
+            </Link>
+            <Link href="/2048" className={pathname === "/2048" ? "active" : ""}>
+              2048
+            </Link>
           </nav>
           <div className="account">
             <span className="badge">
@@ -78,11 +96,14 @@ export default function Layout({ children }) {
       </header>
       <main className="container content">
         <ErrorMessage error={error} />
+        <GameMusic />
         {children}
       </main>
-      <footer className="container footer">
-        Новая общага · Свои люди, свои комнаты
-      </footer>
+      {pathname !== "/rag" && (
+        <footer className="container footer">
+          Новая общага · Свои люди, свои комнаты
+        </footer>
+      )}
     </>
   );
 }
