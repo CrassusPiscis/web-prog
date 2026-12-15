@@ -99,9 +99,11 @@ export default function Layout({ children }) {
         <GameMusic />
         {children}
       </main>
-      <footer className="container footer">
-        Новая общага · Свои люди, свои комнаты
-      </footer>
+      {pathname !== "/rag" && (
+        <footer className="container footer">
+          Новая общага · Свои люди, свои комнаты
+        </footer>
+      )}
     </>
   );
 }

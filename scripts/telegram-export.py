@@ -21,6 +21,7 @@ async def download(client, group, target, limit=None):
         records.append({
             "id": msg.id, "type": "message", "date": msg.date.isoformat(),
             "from": author or str(msg.sender_id or "Автор не указан"),
+            "from_id": msg.sender_id, "reply_to_message_id": msg.reply_to_msg_id,
             "text": msg.raw_text or "",
         })
         if len(records) % 500 == 0:

@@ -1,3 +1,4 @@
+import { saveLinks, readLinks, withDetails } from "./context.js";
 import { saveTurn } from "./chat.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { DatabaseSync } from "node:sqlite";
@@ -94,6 +95,7 @@ async function index() {
   try {
     const addMessage = db.prepare("INSERT INTO messages VALUES (?,?,?,?)");
     for (const m of messages) addMessage.run(m.id, m.author, m.date, m.raw);
+    saveLinks(db, messages);
     const insert = db.prepare(
       "INSERT INTO chunks SELECT ?,quote,vector FROM pending_vectors WHERE model=? AND quote=?",
     );
@@ -119,12 +121,14 @@ async function ask() {
   if (!summary) throw Error("Сначала проиндексируйте историю чата.");
   const explicitId = question.match(/(?:\bID\s*[:#]?|№)\s*(\d+)/i)?.[1];
   const target = reply ?? (explicitId ? Number(explicitId) : null);
+  const { roots, details } = readLinks(db);
   if (target !== null) {
     const rows = db
       .prepare(
         "SELECT m.id,m.author,m.date,c.quote FROM messages m JOIN chunks c ON c.id=m.id WHERE m.id=? LIMIT 6",
       )
-      .all(target);
+      .all(roots.get(target) ?? target);
+    if (rows.length) rows[0] = withDetails(rows[0], details, target);
     if (!rows.length && reply)
       throw Error("Нет текста для ответа по этому сообщению.");
     return { ...(await answer(question, rows)), model: chatModel };
@@ -139,7 +143,7 @@ async function ask() {
       "SELECT m.id, m.author, m.date, c.quote, c.vector FROM chunks c JOIN messages m ON m.id=c.id",
     )
     .iterate();
-  const hits = nearest(rows, query, question);
+  const hits = nearest(rows, query, question, { roots, details });
   return { ...(await answer(question, hits)), model: chatModel };
 }
 let response;

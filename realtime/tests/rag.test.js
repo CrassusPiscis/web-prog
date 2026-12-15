@@ -219,6 +219,18 @@ test(
     batches = [];
     await index("b", data);
     assert.deepEqual(batches, [16, 1]);
+    const thread = [
+      { ...msg, id: 50, from_id: "seller", text: "Продам холодильник" },
+      { ...msg, id: 51, from_id: "buyer", text: "За 1000?", reply_to_message_id: 50 },
+      { ...msg, id: 52, from_id: "seller", text: "4500", reply_to_message_id: 51 },
+    ];
+    assert.equal((await index("a", thread)).stage, "done");
+    for (const args of [["Цена?"], ["Цена ID 50?"], ["Цена?", 52]]) {
+      const turn = await q.ask("a", ...args);
+      assert.deepEqual(turn.sources.map(s => s.id), [50, 52]);
+      assert.match(turn.answer, /4500/);
+      assert.doesNotMatch(turn.answer, /1000/);
+    }
   },
 );
 

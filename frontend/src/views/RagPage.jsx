@@ -100,6 +100,11 @@ function Answer({ turn, publicGroup, select }) {
                 ) : (
                   "ID " + s.id
                 )}
+                {s.listing && (
+                  <small>
+                    {s.kind === "reply" ? "Ответ продавца" : "Продолжение"} к объявлению №{s.listing}
+                  </small>
+                )}
                 <blockquote>{s.quote}</blockquote>
                 <button
                   type="button"
@@ -507,11 +512,11 @@ export default function RagPage() {
             <b>
               {room ? "Общий чат" : index?.chat || "Помощник по объявлениям"}
             </b>
-            <small>
-              {room
-                ? "Лера, Макс и Соня — ИИ. Чат виден всем на сайте. В Telegram ничего не отправляется."
-                : "Архив Telegram · Вопросы и ответы видны только вам"}
-            </small>
+            {room && (
+              <small>
+                Лера, Макс и Соня — ИИ. Чат виден всем на сайте. В Telegram ничего не отправляется.
+              </small>
+            )}
           </header>
           <div
             className={styles.log}
